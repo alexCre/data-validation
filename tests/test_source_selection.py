@@ -97,3 +97,50 @@ def test_fingerprint_changes_when_a_newer_export_arrives(region_dir):
     after = csv_adapter.source_fingerprint("pangasinan")
     assert before != after
     assert csv_adapter.source_fingerprint("pangasinan") == after  # stable when nothing changes
+
+
+# --- Dec 2026 naming: "<region>_<table>_<season>_<yyyymmdd>..csv" (refresh_exports.sql)
+
+def test_new_naming_is_recognised_and_supersedes_older_exports(region_dir):
+    _touch(
+        region_dir,
+        "fields-wet-crop-2025-202610251922.csv",
+        "pangasinan_fields_wet_crop_2025_20261212..csv",
+        "field-diaries-dry-crop-2026-202610251924.csv",
+        "pangasinan_field_diaries_dry_crop_2026_20261212..csv",
+        "field-photo-wet-crop-2025-202608261615.csv",
+        "pangasinan_field_photos_wet_crop_2025_20261212..csv",
+    )
+    assert _picked("fields", 4) == "pangasinan_fields_wet_crop_2025_20261212..csv"
+    assert _picked("diaries", 5) == "pangasinan_field_diaries_dry_crop_2026_20261212..csv"
+    assert _picked("photos", 4) == "pangasinan_field_photos_wet_crop_2025_20261212..csv"
+
+
+def test_date_only_stamp_compares_correctly_with_twelve_digit_stamps(region_dir):
+    # 20261212 (a whole day) is later than a 25 Oct 2026 12-digit stamp, but a
+    # same-day 12-digit export made after midnight still beats the date-only one.
+    _touch(region_dir, "fields-dry-crop-2026-202610251924.csv", "pangasinan_fields_dry_crop_2026_20261212.csv")
+    assert _picked("fields", 5) == "pangasinan_fields_dry_crop_2026_20261212.csv"
+    _touch(region_dir, "fields-dry-crop-2026-202612121030.csv")
+    assert _picked("fields", 5) == "fields-dry-crop-2026-202612121030.csv"
+
+
+def test_cagayan_new_naming_covers_both_2026_seasons(region_dir):
+    _touch(
+        region_dir,
+        "field-ds2026-cagayan-202609081215.csv",
+        "cagayan_fields_dry_crop_2026_20261212..csv",
+        "cagayan_fields_wet_crop_2026_20261212..csv",
+        "cagayan_field_diaries_dry_crop_2026_20261212.csv",  # single dot variant
+        "cagayan_field_photos_wet_crop_2026_20261212..csv",
+    )
+    assert _picked("fields", 5, "cagayan") == "cagayan_fields_dry_crop_2026_20261212..csv"
+    assert _picked("fields", 6, "cagayan") == "cagayan_fields_wet_crop_2026_20261212..csv"
+    assert _picked("diaries", 5, "cagayan") == "cagayan_field_diaries_dry_crop_2026_20261212.csv"
+    assert _picked("photos", 6, "cagayan") == "cagayan_field_photos_wet_crop_2026_20261212..csv"
+    assert _picked("diaries", 6, "cagayan") is None  # no wet diaries file in this folder
+
+
+def test_regions_do_not_pick_each_others_new_files(region_dir):
+    _touch(region_dir, "cagayan_fields_dry_crop_2026_20261212..csv")
+    assert _picked("fields", 5, "pangasinan") is None

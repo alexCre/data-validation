@@ -51,26 +51,32 @@ DEFAULT_REGION = "pangasinan"
 # Season 5 (Dry Crop 2026) is one catalog season shared by both regions -
 # each region's data is still scoped to its own files and results store.
 _REGION_SEASON_TAGS = {
-    "pangasinan": {3: "dry-crop-2025", 4: "wet-crop-2025", 5: "dry-crop-2026"},
-    "cagayan": {5: "ds2026", 6: "ws2026"},
+    "pangasinan": {
+        3: ["dry-crop-2025", "dry_crop_2025"],
+        4: ["wet-crop-2025", "wet_crop_2025"],
+        5: ["dry-crop-2026", "dry_crop_2026"],
+    },
+    "cagayan": {5: ["ds2026", "dry_crop_2026"], 6: ["ws2026", "wet_crop_2026"]},
 }
 
 # region -> table -> filename prefix template(s) (with a `{tag}` placeholder
 # for the season code above). Each region's export uses a different naming
 # convention, so these are looked up per region rather than shared. A table
 # may list several templates when exports of the same season were named
-# inconsistently (e.g. Pangasinan photos: "field-photo-" vs "field-photos-");
-# all of them compete equally - see _latest_match.
+# inconsistently (e.g. Pangasinan photos: "field-photo-" vs "field-photos-"),
+# or when the naming scheme changed (the Aug-Oct 2026 hand-named files vs the
+# Dec 2026 "<region>_<table>_<season>_<date>.csv" files written by
+# data/refresh_exports.sql); all of them compete equally - see _latest_match.
 _REGION_SOURCE_PATTERNS = {
     "pangasinan": {
-        "fields": ["fields-{tag}-"],
-        "diaries": ["field-diaries-{tag}-"],
-        "photos": ["field-photo-{tag}-", "field-photos-{tag}-"],
+        "fields": ["fields-{tag}-", "pangasinan_fields_{tag}_"],
+        "diaries": ["field-diaries-{tag}-", "pangasinan_field_diaries_{tag}_"],
+        "photos": ["field-photo-{tag}-", "field-photos-{tag}-", "pangasinan_field_photos_{tag}_"],
     },
     "cagayan": {
-        "fields": ["field-{tag}-cagayan-"],
-        "diaries": ["field-diary-{tag}-cagayan-"],
-        "photos": ["field-photo-{tag}-cagayan-"],
+        "fields": ["field-{tag}-cagayan-", "cagayan_fields_{tag}_"],
+        "diaries": ["field-diary-{tag}-cagayan-", "cagayan_field_diaries_{tag}_"],
+        "photos": ["field-photo-{tag}-cagayan-", "cagayan_field_photos_{tag}_"],
     },
 }
 
@@ -85,8 +91,10 @@ def region_season_ids(region: str) -> list[int]:
     return list(_REGION_SEASON_TAGS.get(region, _REGION_SEASON_TAGS[DEFAULT_REGION]))
 
 
-# Every export filename ends in a 12-digit export timestamp (yyyymmddHHMM).
-_EXPORT_TIMESTAMP_RE = re.compile(r"-(\d{12})\.csv$")
+# Every export filename ends in an export timestamp: yyyymmddHHMM (12 digits) or,
+# in the newer naming, just yyyymmdd (8 digits). The new exports also end in a
+# stray extra dot before ".csv" ("..._20261212..csv"), which is tolerated.
+_EXPORT_TIMESTAMP_RE = re.compile(r"[-_](\d{8}(?:\d{4})?)\.*\.csv$")
 
 
 def _export_sort_key(path: Path) -> tuple[str, float, str]:
@@ -94,7 +102,8 @@ def _export_sort_key(path: Path) -> tuple[str, float, str]:
     time, independent of copy/download times), then file mtime, then name as
     a deterministic tie-breaker."""
     match = _EXPORT_TIMESTAMP_RE.search(path.name)
-    return (match.group(1) if match else "", path.stat().st_mtime, path.name)
+    stamp = match.group(1).ljust(12, "0") if match else ""  # compare 8- and 12-digit stamps
+    return (stamp, path.stat().st_mtime, path.name)
 
 
 def _latest_match(directory: Path, prefixes: list[str] | str) -> Path | None:
@@ -118,8 +127,8 @@ def _sources_for(region: str, table: str) -> dict[int, Path]:
     season_tags = _REGION_SEASON_TAGS.get(region, _REGION_SEASON_TAGS[DEFAULT_REGION])
     patterns = _REGION_SOURCE_PATTERNS.get(region, _REGION_SOURCE_PATTERNS[DEFAULT_REGION])[table]
     sources: dict[int, Path] = {}
-    for season_id, tag in season_tags.items():
-        match = _latest_match(directory, [template.format(tag=tag) for template in patterns])
+    for season_id, tags in season_tags.items():
+        match = _latest_match(directory, [template.format(tag=tag) for tag in tags for template in patterns])
         if match is not None:
             sources[season_id] = match
     return sources
