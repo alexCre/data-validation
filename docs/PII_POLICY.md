@@ -38,3 +38,19 @@ prompts (which don't touch CSV data at all - see
 `docs/ARCHITECTURE.md`), the Streamlit UI, or the CSV exports.
 
 Enforced by `tests/test_csv_adapter.py::test_lots_no_pii_columns`.
+
+## Scrubbing raw exports before they go into git
+
+The allowlist above protects the database, but the raw CSVs in
+`data/<region>/csv/` are committed to git, so they must be scrubbed first:
+
+```
+python scripts/scrub_pii.py          # scrub all data/*/csv/*.csv in place
+python scripts/scrub_pii.py --check  # report only; exit 1 if anything needs scrubbing
+```
+
+It drops the columns in `RAW_PII_COLUMNS` (farmer/staff names, staff user ids)
+and replaces any `unique_name` with no digit (a possible personal name) with
+`REDACTED`. A genuine plot label that gets flagged should be added to
+`REVIEWED_NON_NAMES` in `adapters/pii_policy.py`. Enforced by
+`tests/test_pii_values.py`.

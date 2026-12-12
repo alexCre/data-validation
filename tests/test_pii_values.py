@@ -12,11 +12,11 @@ from pathlib import Path
 
 import pytest
 
+from adapters.pii_policy import RAW_PII_COLUMNS, looks_like_personal_name
+
 DATA = Path(__file__).resolve().parents[1] / "data"
 FIELDS_FILES = sorted(p for p in DATA.glob("*/csv/*.csv") if re.match(r"fields?-", p.name))
 
-# Reviewed values that are not personal names.
-REVIEWED_NON_NAMES = {"REDACTED", "UNIDENTIFIED LOT. NO. PA PO", "GUEBSAN-", "BNNM", "CPK-", "SRC-"}
 
 
 @pytest.mark.parametrize("path", FIELDS_FILES, ids=lambda p: p.name)
@@ -24,10 +24,10 @@ def test_unique_name_holds_no_personal_names(path):
     csv.field_size_limit(10**9)
     with path.open(newline="", encoding="utf-8-sig") as fh:
         values = {(r.get("unique_name") or "").strip() for r in csv.DictReader(fh)}
-    suspicious = sorted(v for v in values if v and not re.search(r"\d", v) and v not in REVIEWED_NON_NAMES)
+    suspicious = sorted(v for v in values if looks_like_personal_name(v))
     assert not suspicious, (
         f"{path.name}: possible personal names in unique_name {suspicious}. "
-        "Replace with REDACTED (or add to REVIEWED_NON_NAMES if it is a plot label)."
+        "Run `python scripts/scrub_pii.py` (or add the value to REVIEWED_NON_NAMES in adapters/pii_policy.py if it is a plot label)."
     )
 
 
@@ -36,4 +36,4 @@ def test_no_pii_columns_in_raw_export(path):
     csv.field_size_limit(10**9)
     with path.open(newline="", encoding="utf-8-sig") as fh:
         cols = set(csv.DictReader(fh).fieldnames or [])
-    assert not cols & {"owner_name", "rice_specialist"}
+    assert not cols & RAW_PII_COLUMNS
