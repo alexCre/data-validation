@@ -2,12 +2,15 @@
 few small presentation helpers (page header, KPI cards, status pills,
 section titles, empty states). Presentation only - no validation logic.
 
-Design tokens are CSS variables on :root so every page/component pulls from
-one place. The app is light-themed (see .streamlit/config.toml)."""
+Design tokens are CSS variables on .stApp so every page/component pulls from
+one place. Each token is light-dark(<light>, <dark>): Streamlit sets
+color-scheme on .stApp from the live theme (menu > System / Light / Dark), so
+the whole stylesheet follows a theme switch instantly, without a rerun."""
 
 from __future__ import annotations
 
 import html
+import re
 
 import streamlit as st
 
@@ -18,20 +21,28 @@ GOOD = "#0ca30c"
 WARN = "#fab219"
 BAD = "#d03b3b"
 
+# Design tokens. Streamlit sets `color-scheme: light|dark` on .stApp from the
+# LIVE theme (Settings > System/Light/Dark, incl. a mid-session switch), so
+# light-dark(<light>, <dark>) re-resolves instantly with no Python rerun.
+_TOKENS = """
+  --bg: light-dark(#f5f7fa, #0d1117);  --card: light-dark(#ffffff, #161b22);
+  --sidebar: light-dark(#ffffff, #10151c);  --input: light-dark(#ffffff, #0d1117);
+  --border: light-dark(#e4e8ee, #2a3240);  --border-strong: light-dark(#cbd5e1, #3a4558);
+  --hover: light-dark(#f1f5f9, #1c232d);  --chip-bg: light-dark(#eef1f5, #1c232d);
+  --ink: light-dark(#0f172a, #e6edf3);  --ink-2: light-dark(#334155, #c9d1d9);  --muted: light-dark(#64748b, #8b98a9);
+  --brand: light-dark(#2a78d6, #4493f0);  --brand-soft: light-dark(#eaf2fc, #16273d);  --brand-border: light-dark(#cfe1f7, #23406b);
+  --good: light-dark(#0ca30c, #3fb950);  --good-soft: light-dark(#e7f6e7, #12261a);
+  --good-ink: light-dark(#0a7a0a, #56d364);  --good-border: light-dark(#cdebcd, #1f4a2c);
+  --warn: light-dark(#b97a00, #e3a82b);  --warn-soft: light-dark(#fff4d6, #2d2410);  --warn-border: light-dark(#f5e0a3, #5a4616);
+  --bad: light-dark(#d03b3b, #f06a6a);   --bad-soft: light-dark(#fbeaea, #2d1517);   --bad-border: light-dark(#f2c9c9, #5c2528);
+  --shadow-a: light-dark(rgba(15,23,42,.04), rgba(0,0,0,.4));  --shadow-b: light-dark(rgba(15,23,42,.05), rgba(0,0,0,.35));
+  --shadow: 0 1px 2px var(--shadow-a), 0 4px 14px var(--shadow-b);
+"""
+
 _GLOBAL_CSS = """
 <style>
-:root {
-  --bg: #f5f7fa;
-  --card: #ffffff;
-  --border: #e4e8ee;
-  --ink: #0f172a;
-  --muted: #64748b;
-  --brand: #2a78d6;
-  --brand-soft: #eaf2fc;
-  --good: #0ca30c;  --good-soft: #e7f6e7;
-  --warn: #b97a00;  --warn-soft: #fff4d6;
-  --bad: #d03b3b;   --bad-soft: #fbeaea;
-  --shadow: 0 1px 2px rgba(15,23,42,.04), 0 4px 14px rgba(15,23,42,.05);
+.stApp {
+  /*TOKENS*/
   --radius: 14px;
 }
 
@@ -44,7 +55,8 @@ _GLOBAL_CSS = """
 /* ---- Canvas ---- */
 .stApp { background: var(--bg); }
 [data-testid="stHeader"] { background: transparent; }
-[data-testid="stDeployButton"], [data-testid="stAppDeployButton"], .stAppDeployButton, [data-testid="stMainMenu"], #MainMenu, footer { display: none !important; }
+/* the main menu stays: it holds Settings > Theme (system / light / dark) */
+[data-testid="stDeployButton"], [data-testid="stAppDeployButton"], .stAppDeployButton, footer { display: none !important; }
 .block-container { padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1280px; }
 [data-testid="stVerticalBlock"] { gap: 0.9rem; }
 hr { margin: 1rem 0; border-color: var(--border); }
@@ -63,7 +75,7 @@ h2, h3 { margin-top: .4rem; }
 
 /* ---- Sidebar ---- */
 [data-testid="stSidebar"] {
-  background: #ffffff;
+  background: var(--sidebar);
   border-right: 1px solid var(--border);
 }
 [data-testid="stSidebarNav"] a, [data-testid="stSidebarNavLink"] {
@@ -72,7 +84,7 @@ h2, h3 { margin-top: .4rem; }
 [data-testid="stSidebarNavLink"][aria-current="page"] {
   background: var(--brand-soft); color: var(--brand); font-weight: 600;
 }
-[data-testid="stSidebarNavLink"]:hover { background: #f1f5f9; }
+[data-testid="stSidebarNavLink"]:hover { background: var(--hover); }
 [data-testid="stSidebarNav"] span[data-testid="stHeaderGroupTitle"],
 [data-testid="stSidebarNavSeparator"] { color: var(--muted); }
 
@@ -119,7 +131,7 @@ h2, h3 { margin-top: .4rem; }
 
 /* ---- Inputs ---- */
 [data-baseweb="input"], [data-baseweb="select"] > div, [data-baseweb="textarea"] {
-  border-radius: 10px !important; background: #fff;
+  border-radius: 10px !important; background: var(--input);
 }
 
 /* ---- Tables ---- */
@@ -158,13 +170,13 @@ h2, h3 { margin-top: .4rem; }
 
 .chip {
   display: inline-flex; align-items: center; gap: .35rem; font-size: .75rem; font-weight: 600;
-  padding: .2rem .6rem; border-radius: 999px; background: #eef1f5; color: #334155;
+  padding: .2rem .6rem; border-radius: 999px; background: var(--chip-bg); color: var(--ink-2);
   border: 1px solid var(--border);
 }
-.chip.good { background: var(--good-soft); color: #0a7a0a; border-color: #cdebcd; }
-.chip.warn { background: var(--warn-soft); color: var(--warn); border-color: #f5e0a3; }
-.chip.bad  { background: var(--bad-soft);  color: var(--bad);  border-color: #f2c9c9; }
-.chip.brand{ background: var(--brand-soft); color: var(--brand); border-color: #cfe1f7; }
+.chip.good { background: var(--good-soft); color: var(--good-ink); border-color: var(--good-border); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
+.chip.bad  { background: var(--bad-soft);  color: var(--bad);  border-color: var(--bad-border); }
+.chip.brand{ background: var(--brand-soft); color: var(--brand); border-color: var(--brand-border); }
 .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 
 .kpi-grid { margin-bottom: .9rem; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .9rem; }
@@ -183,15 +195,31 @@ h2, h3 { margin-top: .4rem; }
 
 .src { display: flex; flex-direction: column; margin: .1rem 0 .55rem 0; min-width: 0; }
 .src-l { font-size: .78rem; font-weight: 600; color: var(--muted); }
-.src-f { font-size: .68rem; line-height: 1.35; color: #334155; white-space: normal; overflow-wrap: anywhere;
+.src-f { font-size: .68rem; line-height: 1.35; color: var(--ink-2); white-space: normal; overflow-wrap: anywhere;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
 .empty {
-  background: var(--card); border: 1px dashed #cbd5e1; border-radius: var(--radius);
+  background: var(--card); border: 1px dashed var(--border-strong); border-radius: var(--radius);
   padding: 2.2rem 1.5rem; text-align: center;
 }
 .empty .e-title { font-weight: 650; color: var(--ink); font-size: 1.05rem; }
 .empty .e-body { color: var(--muted); margin-top: .3rem; }
+
+
+/* ---- Sidebar: section label + theme switch ---- */
+.side-label { font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: .2rem 0 .4rem 0; }
+.theme-switch { display: flex; gap: 2px; padding: 3px; background: var(--chip-bg); border: 1px solid var(--border); border-radius: 10px; }
+.theme-switch button {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: .3rem;
+  border: 0; background: transparent; color: var(--muted); cursor: pointer;
+  font: 600 .76rem/1 Inter, -apple-system, Helvetica Neue, Arial, sans-serif; padding: .42rem .3rem; border-radius: 7px;
+  transition: background .15s, color .15s;
+}
+.theme-switch button:hover { color: var(--ink); }
+.theme-switch .material-symbols-rounded { font-size: 15px; line-height: 1; }
+.theme-switch.compact { max-width: 260px; margin: .2rem auto 0 auto; }
+.theme-switch button[aria-checked="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px var(--shadow-a), 0 1px 3px var(--shadow-b); }
+.theme-switch button:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 
 /* ---- Login ---- */
 .login-wrap { text-align: center; margin-bottom: .6rem; }
@@ -218,7 +246,7 @@ def hide_sidebar() -> None:
 
 def inject_global_css() -> None:
     _card_counter["n"] = 0  # entry script runs first on every rerun -> stable card keys
-    st.markdown(_GLOBAL_CSS, unsafe_allow_html=True)
+    st.markdown(_GLOBAL_CSS.replace("/*TOKENS*/", _TOKENS), unsafe_allow_html=True)
 
 
 def _e(text: object) -> str:
@@ -289,3 +317,107 @@ def card(key: str | None = None):
         _card_counter["n"] += 1
         key = f"auto{_card_counter['n']}"
     return st.container(key=f"card_{key}")
+
+
+# ---------------------------------------------------------------- theme switch
+# A System / Light / Dark control for the sidebar. Streamlit has no Python API
+# to set the theme: the choice lives in the browser (localStorage) and is changed
+# from the app menu (top-right). This control reads that stored choice to show
+# the active option, and on click drives Streamlit's own menu control (hidden
+# while it does so), so native widgets, this app's CSS and the charts all switch
+# together - exactly as if the menu had been used.
+# Material Symbols (the icon font Streamlit already loads). st.html's sanitizer
+# allows plain HTML only - inline SVG would be stripped.
+_THEME_ICONS = {"System": "contrast", "Light": "light_mode", "Dark": "dark_mode"}
+
+_THEME_JS = r"""
+<script>
+(function () {
+  const MAP = {"Use system setting": "System", "Custom Theme Auto": "System",
+               "Light": "Light", "Custom Theme Light": "Light",
+               "Dark": "Dark", "Custom Theme Dark": "Dark"};
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // Streamlit stores the choice under stActiveTheme-(first loaded path)-v(version).
+  function current() {
+    try {
+      const keys = Object.keys(localStorage).filter((k) => /^stActiveTheme-.*-v\d+$/.test(k));
+      const key = keys.find((k) => k === `stActiveTheme-${location.pathname}-v2`)
+               || keys.find((k) => k === "stActiveTheme-/-v2") || keys[0];
+      if (key) {
+        const v = JSON.parse(localStorage.getItem(key));  // "Dark" (or {name: "Dark"})
+        const name = typeof v === "string" ? v : (v && v.name);
+        if (MAP[name]) return MAP[name];
+      }
+    } catch (e) {}
+    return "System";
+  }
+
+  function sync() {
+    const active = current();
+    document.querySelectorAll(".theme-switch button[data-theme]").forEach((b) => {
+      b.setAttribute("aria-checked", String(b.dataset.theme === active));
+    });
+  }
+
+  async function setTheme(name) {
+    const menuBtn = document.querySelector('[data-testid="stMainMenu"] button');
+    if (!menuBtn) return;
+    const POP = '[data-testid="stMainMenuPopover"]';
+    const hide = document.createElement("style");
+    hide.textContent = POP + "{opacity:0!important;pointer-events:none!important}";
+    document.head.appendChild(hide);
+    try {
+      menuBtn.click();
+      let item = null;
+      for (let i = 0; i < 40 && !item; i++) {
+        await sleep(25);
+        item = document.querySelector('[data-testid="stMainMenuItem-theme-' + name + '"]');
+      }
+      if (item) item.click();
+      await sleep(60);
+      if (document.querySelector(POP)) {
+        document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        await sleep(40);
+      }
+      if (document.querySelector(POP)) menuBtn.click();  // still open: toggle it shut
+    } finally {
+      setTimeout(() => hide.remove(), 250);
+      setTimeout(sync, 80);
+    }
+  }
+
+  if (!window.__dvThemeBound) {
+    window.__dvThemeBound = true;
+    document.addEventListener("click", (ev) => {
+      const b = ev.target.closest && ev.target.closest(".theme-switch button[data-theme]");
+      if (b) { ev.preventDefault(); setTheme(b.dataset.theme); }
+    });
+    // keep in sync if the theme is changed from the app menu instead
+    setInterval(sync, 800);
+  }
+  sync();
+})();
+</script>
+"""
+
+
+# st.html's sanitizer (DOMPurify, SAFE_FOR_XML) silently drops a <script> whose
+# text contains "<" followed by a letter or "/" - keep the JS free of that.
+assert not re.search(r"<[/\w]", _THEME_JS.strip()[len("<script>"):-len("</script>")]), "theme JS would be stripped"
+
+
+def theme_switcher(label: bool = True, compact: bool = False) -> None:
+    """System / Light / Dark control (see the comment above). `label=False,
+    compact=True` gives the small centered version used on the login screen."""
+    buttons = "".join(
+        f'<button type="button" role="radio" data-theme="{name}" aria-checked="false" title="{name} theme">'
+        f'<span class="material-symbols-rounded" aria-hidden="true">{icon}</span><span>{name}</span></button>'
+        for name, icon in _THEME_ICONS.items()
+    )
+    head = '<div class="side-label">Theme</div>' if label else ""
+    cls = "theme-switch compact" if compact else "theme-switch"
+    st.html(
+        f'{head}<div class="{cls}" role="radiogroup" aria-label="Theme">{buttons}</div>' + _THEME_JS,
+        unsafe_allow_javascript=True,
+    )

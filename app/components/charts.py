@@ -22,29 +22,21 @@ READINESS_ORDER = ["READY", "NEEDS_REVIEW", "FAILED"]
 READINESS_COLORS = {"READY": STATUS_GOOD, "NEEDS_REVIEW": STATUS_WARNING, "FAILED": STATUS_CRITICAL}
 
 
-def _theme_ink() -> dict[str, str]:
-    """Text/grid colors that read on both Streamlit theme modes - charts
-    otherwise use a transparent background and inherit the page surface."""
-    base = st.get_option("theme.base") or "light"
-    if base == "dark":
-        return {"ink": "#ffffff", "muted": "#c3c2b7", "grid": "#2c2c2a"}
-    return {"ink": "#0b0b0b", "muted": "#52514e", "grid": "#e1e0d9"}
+# Text, axis and grid colors are deliberately NOT set here: st.altair_chart's
+# default theme="streamlit" supplies them from the LIVE app theme and re-colors
+# the chart when the viewer switches System/Light/Dark, which a color baked in
+# from Python could not do. Streamlit renders Vega charts as SVG inside a
+# container whose CSS `color` is the themed text color, so marks that need
+# "ink" use INK = "currentColor" and follow the live theme too.
+INK = "currentColor"
+TRACK = INK  # empty part of a bar: the text color at low opacity reads on both themes
+TRACK_OPACITY = 0.1
+SEGMENT_GAP = 0.0025  # gap between stacked readiness segments (share of width)
 
 
 def _configure(chart: alt.Chart) -> alt.Chart:
-    ink = _theme_ink()
-    return (
-        chart.configure(background="transparent", font="Inter, -apple-system, Helvetica Neue, Arial, sans-serif")
-        .configure_axis(
-            labelColor=ink["muted"],
-            titleColor=ink["muted"],
-            gridColor=ink["grid"],
-            domainColor=ink["grid"],
-            tickColor=ink["grid"],
-        )
-        .configure_legend(labelColor=ink["ink"], titleColor=ink["ink"])
-        .configure_view(strokeWidth=0)
-        .configure_text(color=ink["ink"])
+    return chart.configure(background="transparent", font="Inter, -apple-system, Helvetica Neue, Arial, sans-serif").configure_view(
+        strokeWidth=0
     )
 
 
@@ -61,7 +53,6 @@ def rule_sort_key(rule_id: str) -> tuple[int, str]:
 READINESS_LABELS = {"READY": "Ready", "NEEDS_REVIEW": "Needs review", "FAILED": "Failed"}
 # Text on a status fill: white on green/red, dark on amber (contrast).
 READINESS_TEXT = {"READY": "#ffffff", "NEEDS_REVIEW": "#3b2a00", "FAILED": "#ffffff"}
-TRACK = "#eef2f7"
 
 
 def readiness_status_bar(readiness_df: pd.DataFrame) -> alt.Chart:
@@ -79,6 +70,10 @@ def readiness_status_bar(readiness_df: pd.DataFrame) -> alt.Chart:
     counts["end"] = counts["share"].cumsum()
     counts["start"] = counts["end"] - counts["share"]
     counts["mid"] = (counts["start"] + counts["end"]) / 2
+    # real gaps between segments (not a card-colored outline, which would be wrong in one theme)
+    counts["x0"] = counts["start"].where(counts["start"] <= 0, counts["start"] + SEGMENT_GAP)
+    counts["x1"] = counts["end"].where(counts["end"] >= 1, counts["end"] - SEGMENT_GAP)
+    counts = counts[counts["count"] > 0]  # an empty segment would draw as a sliver; the legend keeps all three
     counts["status"] = counts["readiness"].map(READINESS_LABELS)
     counts["label"] = counts.apply(
         lambda r: f"{r['status']}  {r['share']:.0%}" if r["share"] >= 0.14 else (f"{r['share']:.0%}" if r["share"] >= 0.05 else ""),
@@ -100,10 +95,10 @@ def readiness_status_bar(readiness_df: pd.DataFrame) -> alt.Chart:
     ]
     bars = (
         alt.Chart(counts)
-        .mark_bar(size=34, cornerRadius=6, stroke="#ffffff", strokeWidth=2)
+        .mark_bar(size=34, cornerRadius=6)
         .encode(
-            x=alt.X("start:Q", axis=None, scale=x_scale),
-            x2="end:Q",
+            x=alt.X("x0:Q", axis=None, scale=x_scale),
+            x2="x1:Q",
             y=alt.Y("row:N", axis=None, title=None),
             color=color,
             tooltip=tooltip,
@@ -173,7 +168,7 @@ def horizontal_magnitude_bar(
     layers = []
     if show_track:
         layers.append(
-            alt.Chart(df).mark_bar(color=TRACK, cornerRadiusEnd=5, size=16).encode(
+            alt.Chart(df).mark_bar(color=TRACK, opacity=TRACK_OPACITY, cornerRadiusEnd=5, size=16).encode(
                 y=y, x=alt.X("_track:Q", axis=None, scale=scale)
             )
         )
@@ -184,7 +179,7 @@ def horizontal_magnitude_bar(
     )
     layers.append(
         alt.Chart(df)
-        .mark_text(align="left", dx=7, fontSize=12, fontWeight=600, color=_theme_ink()["ink"])
+        .mark_text(align="left", dx=7, fontSize=12, fontWeight=600, color=INK)
         .encode(y=y, x=alt.X(f"{value_col}:Q", axis=None, scale=scale), text=alt.Text(f"{value_col}:Q", format=value_format))
     )
     # Right padding keeps the longest bar's value label inside the canvas.

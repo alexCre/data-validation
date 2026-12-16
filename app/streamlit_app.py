@@ -12,7 +12,7 @@ if str(REPO_ROOT) not in sys.path:
 
 import streamlit as st
 
-from app.components.ui import card, chip, hide_sidebar, inject_global_css
+from app.components.ui import card, chip, hide_sidebar, inject_global_css, theme_switcher
 
 st.set_page_config(page_title="dMRV Data Validator", page_icon=":material/search:", layout="wide")
 
@@ -35,7 +35,7 @@ if "region" not in st.session_state:
             <div class="login-wrap">
               <div class="login-logo">&#10003;</div>
               <div class="login-title">dMRV Data Validator</div>
-              <div class="login-sub">Agentic, auditable validation of monitoring data.<br/>Enter your region password to continue.</div>
+              <div class="login-sub">Agentic, auditable validation of monitoring data.<br/>Enter your region of interest.</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -51,11 +51,7 @@ if "region" not in st.session_state:
                 else:
                     st.session_state["region"] = region
                     st.rerun()
-        st.markdown(
-            "<div style='text-align:center;color:#94a3b8;font-size:.82rem;margin-top:.4rem'>"
-            "Deterministic C1-C9 rules · no LLM decides a validation outcome</div>",
-            unsafe_allow_html=True,
-        )
+        theme_switcher(label=False, compact=True)
     st.stop()
 
 # App name/wordmark, persistently visible top-left of the sidebar and main
@@ -72,6 +68,7 @@ with st.sidebar:
         + "</div>",
         unsafe_allow_html=True,
     )
+    theme_switcher()
     if st.button("Log out", use_container_width=True):
         del st.session_state["region"]
         st.rerun()

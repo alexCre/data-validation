@@ -1,8 +1,8 @@
 # App-wide visual theme. Shared typography/density here; per-mode colors
-# in [theme.light]/[theme.dark] so the built-in Settings > light/dark
-# toggle still works (validation/app/components/charts.py's _theme_ink()
-# already branches on theme.base to match chart ink/grid to whichever is
-# active).
+# in [theme.light]/[theme.dark]. With both defined, Streamlit offers
+# a System / Light / Dark switch at the top of the app menu (top-right "⋮").
+# The app's own CSS (app/components/ui.py, light-dark() tokens) and chart ink
+# (charts.py, "currentColor") follow the live theme with no rerun.
 #
 # Font: Inter (SIL OFL), self-hosted from app/static/ so the app renders
 # identically with no internet (venue wifi, air-gapped demo). A variable
@@ -45,10 +45,12 @@ codeTextColor = "#334155"
 codeBackgroundColor = "#eef2f7"
 
 [theme.dark]
-primaryColor = "#3987e5"
-backgroundColor = "#111111"
-secondaryBackgroundColor = "#1c1c1a"
-textColor = "#ffffff"
-borderColor = "#2c2c2a"
-dataframeBorderColor = "#2c2c2a"
-dataframeHeaderBackgroundColor = "#1c1c1a"
+primaryColor = "#4493f0"
+backgroundColor = "#0d1117"
+secondaryBackgroundColor = "#161b22"
+textColor = "#e6edf3"
+borderColor = "#2a3240"
+dataframeBorderColor = "#2a3240"
+dataframeHeaderBackgroundColor = "#1c232d"
+codeTextColor = "#c9d1d9"
+codeBackgroundColor = "#1c232d"
