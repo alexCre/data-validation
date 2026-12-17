@@ -54,3 +54,35 @@ def test_save_rule_file_round_trips(tmp_path):
     # source_text/created_at/activated_at aren't part of the promoted-file
     # shape (only the base pack's own fields are), so they reset on reload.
     assert reloaded.source_text is None
+
+
+def test_catalog_reloads_when_a_catalog_file_changes(tmp_path, monkeypatch):
+    """A hosted app can pull new files without restarting; the catalog must not
+    keep serving the old content (Streamlit Cloud KeyError, Dec 2026)."""
+    import os
+
+    from catalog import loader as catalog_loader
+
+    monkeypatch.setattr(catalog_loader, "CATALOG_DIR", tmp_path)
+    f = tmp_path / "category_mappings.yaml"
+    f.write_text("old_list: [a]\n")
+    os.utime(f, ns=(1_000_000_000, 1_000_000_000))
+    assert catalog_loader.load_category_mappings() == {"old_list": ["a"]}
+    f.write_text("old_list: [a]\nnew_list: [b]\n")
+    os.utime(f, ns=(2_000_000_000, 2_000_000_000))
+    assert catalog_loader.load_category_mappings()["new_list"] == ["b"]
+
+
+def test_unknown_mapping_reference_has_a_clear_error(tmp_path):
+    import pytest
+
+    from validation.dsl.loader import load_rule_file
+
+    bad = tmp_path / "C98.yaml"
+    bad.write_text(
+        "rule_id: C98\nname: x\ndescription: x\nrequired_inputs: [photos]\n"
+        "expression:\n  operator: in_set\n  args: [{field: diaries.crop}]\n"
+        "  params: {values: $no_such_list}\n"
+    )
+    with pytest.raises(KeyError, match="no_such_list.*category_mappings.yaml"):
+        load_rule_file(bad)

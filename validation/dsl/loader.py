@@ -14,6 +14,18 @@ RULES_DIR = Path(__file__).resolve().parents[2] / "rules"
 ARCHIVE_DIR = RULES_DIR / "archive"
 
 
+def _mapping_value(mappings: dict[str, Any], value: Any) -> Any:
+    if not (isinstance(value, str) and value.startswith("$")):
+        return value
+    name = value[1:]
+    if name not in mappings:
+        raise KeyError(
+            f"rule references ${name}, which is not defined in catalog/category_mappings.yaml "
+            f"(defined: {', '.join(sorted(mappings)) or 'none'})"
+        )
+    return mappings[name]
+
+
 def _resolve_mapping_refs(node: Any) -> Any:
     """Replaces a params value like "$crop_to_photo_category" with the
     matching entry from catalog/category_mappings.yaml, so rule YAML files
@@ -23,10 +35,7 @@ def _resolve_mapping_refs(node: Any) -> Any:
         for key, value in node.items():
             if key == "params" and isinstance(value, dict):
                 mappings = load_category_mappings()
-                resolved[key] = {
-                    k: (mappings[v[1:]] if isinstance(v, str) and v.startswith("$") else v)
-                    for k, v in value.items()
-                }
+                resolved[key] = {k: _mapping_value(mappings, v) for k, v in value.items()}
             else:
                 resolved[key] = _resolve_mapping_refs(value)
         return resolved

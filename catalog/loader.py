@@ -9,19 +9,29 @@ import yaml
 CATALOG_DIR = Path(__file__).resolve().parent
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=16)
+def _read_yaml(name: str, mtime_ns: int) -> Any:
+    return yaml.safe_load((CATALOG_DIR / name).read_text())
+
+
+def _load(name: str) -> Any:
+    """Cached parse of a catalog YAML file, re-read whenever the file changes.
+    A plain process-lifetime cache is not enough: a hosted app (e.g. Streamlit
+    Cloud) pulls new files on deploy without always restarting the process, so
+    new rule files would be checked against a stale catalog."""
+    return _read_yaml(name, (CATALOG_DIR / name).stat().st_mtime_ns)
+
+
 def load_schema() -> dict[str, Any]:
-    return yaml.safe_load((CATALOG_DIR / "schema.yaml").read_text())
+    return _load("schema.yaml")
 
 
-@lru_cache(maxsize=1)
 def load_category_mappings() -> dict[str, Any]:
-    return yaml.safe_load((CATALOG_DIR / "category_mappings.yaml").read_text())
+    return _load("category_mappings.yaml")
 
 
-@lru_cache(maxsize=1)
 def load_season_bounds_raw() -> dict[str, Any]:
-    return yaml.safe_load((CATALOG_DIR / "season_bounds.yaml").read_text())
+    return _load("season_bounds.yaml")
 
 
 def season_labels() -> dict[str, str]:
