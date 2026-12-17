@@ -1,5 +1,6 @@
 import html
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -12,6 +13,8 @@ import streamlit as st
 
 from catalog.loader import season_labels
 from app.components.charts import readiness_status_bar, rule_sort_key
+from app.components.action_plan import PHASES, build_plan
+from app.components.issue_summaries import summarize
 from app.components.copilot_ui import render_copilot_launcher
 from app.components.ui import card, chip, empty_state, page_header, readiness_chip, section
 from app.components.exports import detailed_export_df, field_summary_export_df
@@ -28,7 +31,7 @@ from validation.engine import load_season_bounds
 
 page_header(
     "Field Review",
-    "Filter field-seasons, inspect why a rule passed or failed, and export results. Deterministic - no LLM is used here.",
+    "Rules are deterministically set by the Project Developer.",
     eyebrow="Step 3 · Review",
 )
 render_copilot_launcher()
@@ -85,10 +88,20 @@ base = readiness_df.assign(_k=_k(readiness_df))
 detail_k = detail_df.assign(_k=_k(detail_df))
 base["season"] = base["season_id"].map(lambda s: SEASON_LABELS.get(s, s))
 
+# The filter widgets are only on screen in "From the filtered list" mode, and
+# Streamlit forgets a widget's value on any run where it isn't drawn. Keep a
+# copy so filters (and the filtered export) survive switching modes.
+_saved = st.session_state.setdefault("fr_saved_filters", {})
+for _name_, _key in KEYS.items():
+    if _key not in st.session_state and _name_ in _saved:
+        st.session_state[_key] = _saved[_name_]
+
 sel = {
     name: st.session_state.get(key, 0 if name.startswith("min_") else [])
     for name, key in KEYS.items()
 }
+st.session_state["fr_saved_filters"] = dict(sel)
+n_active = sum(1 for v in sel.values() if v)
 
 
 def _mask(skip: set[str] = frozenset()) -> pd.Series:
@@ -154,43 +167,6 @@ def _fmt(labels: dict | None = None):
     return lambda o: (labels or {}).get(o, o)
 
 
-section("Filters", "Filters combine (AND). Each list only offers values that still have matches under the other filters.")
-_filters = card("filters")
-_filters.__enter__()
-c1, c2, c3 = st.columns(3)
-with c1:
-    st.multiselect("Rule", rule_opts, key=KEYS["rule"], 
-                   help="On its own: field-seasons this rule flagged (FAIL or REVIEW). With Readiness: that rule's outcome.")
-with c2:
-    st.multiselect("Readiness", ready_opts, key=KEYS["readiness"], format_func=_fmt(READINESS_LABEL),
-                   help="Overall readiness - or, when a rule is picked, that rule's outcome.")
-with c3:
-    season_opts, season_counts = _value_opts("season")
-    st.multiselect("Season", season_opts, key=KEYS["season"])
-
-d2, d3, d4 = st.columns(3)
-for col, label, box in (("tsag", "TSAG", d2), ("ia", "IA", d3), ("ris", "RIS", d4)):
-    with box:
-        opts, counts = _value_opts(col)
-        st.multiselect(label, opts, key=KEYS[col])
-
-e1, e2, e3 = st.columns([2, 2, 1])
-max_fail_count = int(readiness_df["fail_count"].max()) if not readiness_df.empty else 0
-max_review_count = int(readiness_df["review_count"].max()) if not readiness_df.empty else 0
-with e1:
-    st.number_input("Min failed rules", min_value=0, max_value=max(max_fail_count, 0), step=1, key=KEYS["min_fail"])
-with e2:
-    st.number_input("Min rules needing review", min_value=0, max_value=max(max_review_count, 0), step=1, key=KEYS["min_review"])
-with e3:
-    st.markdown("<div style='height:1.75rem'></div>", unsafe_allow_html=True)
-
-    def _clear() -> None:
-        for name, key in KEYS.items():
-            st.session_state[key] = 0 if name.startswith("min_") else []
-
-    st.button("Clear filters", on_click=_clear, use_container_width=True)
-_filters.__exit__(None, None, None)
-
 readiness_filtered = base[_mask()].copy()
 active_keys = set(readiness_filtered["_k"])
 # Detail rows behind the filtered field-seasons (only the picked rules, if any).
@@ -199,11 +175,42 @@ if sel["rule"]:
     filtered = filtered[filtered["rule_id"].isin(sel["rule"])]
 filtered = filtered.drop(columns="_k")
 
-section(f"Field-seasons matching filters: {len(readiness_filtered):,}")
-if not readiness_filtered.empty:
-    st.altair_chart(readiness_status_bar(readiness_filtered), use_container_width=True)
-else:
-    st.caption("No field-season matches all the filters. Remove one, or use Clear filters.")
+
+def render_filters() -> None:
+    st.caption("Filters combine (AND). Each list only offers values that still have matches under the other filters.")
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.multiselect("Rule", rule_opts, key=KEYS["rule"], 
+                       help="On its own: field-seasons this rule flagged (FAIL or REVIEW). With Readiness: that rule's outcome.")
+    with c2:
+        st.multiselect("Readiness", ready_opts, key=KEYS["readiness"], format_func=_fmt(READINESS_LABEL),
+                       help="Overall readiness - or, when a rule is picked, that rule's outcome.")
+    with c3:
+        season_opts, season_counts = _value_opts("season")
+        st.multiselect("Season", season_opts, key=KEYS["season"])
+
+    d2, d3, d4 = st.columns(3)
+    for col, label, box in (("tsag", "TSAG", d2), ("ia", "IA", d3), ("ris", "RIS", d4)):
+        with box:
+            opts, counts = _value_opts(col)
+            st.multiselect(label, opts, key=KEYS[col])
+
+    e1, e2, e3 = st.columns([2, 2, 1])
+    max_fail_count = int(readiness_df["fail_count"].max()) if not readiness_df.empty else 0
+    max_review_count = int(readiness_df["review_count"].max()) if not readiness_df.empty else 0
+    with e1:
+        st.number_input("Min failed rules", min_value=0, max_value=max(max_fail_count, 0), step=1, key=KEYS["min_fail"])
+    with e2:
+        st.number_input("Min rules needing review", min_value=0, max_value=max(max_review_count, 0), step=1, key=KEYS["min_review"])
+    with e3:
+        st.markdown("<div style='height:1.75rem'></div>", unsafe_allow_html=True)
+
+        def _clear() -> None:
+            for name, key in KEYS.items():
+                st.session_state[key] = 0 if name.startswith("min_") else []
+
+        st.button("Clear filters", on_click=_clear, use_container_width=True)
+
 
 # ---------------------------------------------------------------- detail
 # Independent of the filters above: searches every field-season in this run.
@@ -211,40 +218,198 @@ def _name(field_name, lot_id) -> str:
     return field_name if isinstance(field_name, str) and field_name.strip() else str(lot_id)
 
 
-def render_field_season(lot_id: str, season_id: str) -> None:
-    detail_rows = detail_df[(detail_df["lot_id"] == lot_id) & (detail_df["season_id"] == season_id)]
-    readiness_row = readiness_df[(readiness_df["lot_id"] == lot_id) & (readiness_df["season_id"] == season_id)]
-    st.markdown("Overall readiness &nbsp;" + readiness_chip(readiness_row["readiness"].iloc[0]), unsafe_allow_html=True)
-    for _, row in detail_rows.sort_values("rule_id").iterrows():
-        rule = rules.get(row["rule_id"])
-        _icon = {"PASS": "✅", "FAIL": "❌", "REVIEW": "🔍"}.get(row["result"], "➖")
-        with st.expander(f"{_icon}  {row['rule_id']} · {rule.name if rule else ''} · {row['result']}"):
-            st.write("**Reason:**", row["reason"])
-            st.write("**Observations:**", json.loads(row["observations"]))
-            missing_inputs = json.loads(row["missing_inputs"]) if row["missing_inputs"] else []
-            if missing_inputs:
-                st.warning("**Missing data driving this result:** " + ", ".join(missing_inputs))
-            if rule:
-                st.write("**Rule description:**", rule.description)
+RESULT_STYLE = {
+    # result -> (css tone, icon, word); FAIL first, then REVIEW, then the rest
+    "FAIL": ("fail", "warning", "Failed"),
+    "REVIEW": ("review", "help", "Needs review"),
+    "PASS": ("pass", "check_circle", "Passed"),
+}
+CHIP_TONE = {"PASS": "good", "FAIL": "bad", "REVIEW": "warn"}
+RESULT_ORDER = {"FAIL": 0, "REVIEW": 1, "PASS": 2}
 
-            # For FAIL/REVIEW, "Observations" above only summarizes
-            # collections (e.g. "<3 records>") - pull the actual rows
-            # this rule read for this field-season so it's clear why.
-            if rule and row["result"] in {"FAIL", "REVIEW"}:
-                input_tables = {inp.split(".", 1)[0] for inp in rule.required_inputs}
-                for table in sorted(input_tables & SOURCE_RECORD_TABLES.keys()):
-                    records = field_source_records(lot_id, season_id, table)
-                    st.write(f"**{table}** ({len(records)} record{'s' if len(records) != 1 else ''}):")
-                    if records:
-                        st.dataframe(pd.DataFrame(records), use_container_width=True, hide_index=True)
-                    else:
-                        st.caption("No records for this field-season.")
-                if "season" in input_tables:
-                    bounds = load_season_bounds().get(season_id)
-                    if bounds:
-                        st.caption(
-                            f"Season window: {bounds['start_date'].isoformat()} to {bounds['end_date'].isoformat()}"
-                        )
+
+def _rule_label(rule_id: str) -> str:
+    m = re.fullmatch(r"C(\d+)", str(rule_id))
+    return f"Rule {m.group(1)}" if m else str(rule_id)
+
+
+def _rule_evidence(rule, row, lot_id: str, season_id: str) -> None:
+    """The records behind one rule result (opened with its Review button)."""
+    missing_inputs = json.loads(row["missing_inputs"]) if row["missing_inputs"] else []
+    if missing_inputs:
+        st.warning("**Missing data driving this result:** " + ", ".join(missing_inputs))
+    if rule:
+        st.caption(f"**Rule:** {rule.description}")
+        input_tables = {inp.split(".", 1)[0] for inp in rule.required_inputs}
+        for table in sorted(input_tables & SOURCE_RECORD_TABLES.keys()):
+            records = field_source_records(lot_id, season_id, table)
+            st.markdown(f"**{table}** ({len(records)} record{'s' if len(records) != 1 else ''})")
+            if records:
+                frame = pd.DataFrame(records).drop(columns=["lot_id", "season_id"], errors="ignore")
+                st.dataframe(frame, use_container_width=True, hide_index=True)
+            else:
+                st.caption("No records for this field-season.")
+        if "season" in input_tables:
+            bounds = load_season_bounds().get(season_id)
+            if bounds:
+                st.caption(f"Season window: {bounds['start_date'].isoformat()} to {bounds['end_date'].isoformat()}")
+
+
+def _render_action_plan(issues, lot_id, season_id, diaries, photos, fertilizer, season) -> None:
+    """Action button + consolidated plan for this field-season's issues (see
+    app/components/action_plan.py). The rules' own saved actions are listed
+    underneath, verbatim, for traceability."""
+    issue_list = [
+        {"rule_id": r["rule_id"], "case": json.loads(r["observations"]).get("case") if r["observations"] else None}
+        for r in issues.to_dict("records")
+    ]
+    result_of = dict(zip(issues["rule_id"], issues["result"]))
+    plan = build_plan(
+        issue_list, diary=diaries[0] if diaries else None, photos=photos, fertilizer=fertilizer,
+        season=season, season_label=SEASON_LABELS.get(season_id, season_id),
+    )
+    n_fail = sum(1 for r in result_of.values() if r == "FAIL")
+    n_rev = len(result_of) - n_fail
+    counts = " · ".join(x for x in (f"{n_fail} failed" if n_fail else "", f"{n_rev} need review" if n_rev else "") if x)
+    open_key = f"fr_plan_{lot_id}_{season_id}"
+    left, right = st.columns([12, 2.4], vertical_alignment="center")
+    with left:
+        st.markdown(f'<div class="dv-bar">{len(issue_list)} issue{"s" if len(issue_list) != 1 else ""} · {counts}</div>',
+                    unsafe_allow_html=True)
+    with right:
+        is_open = st.session_state.get(open_key, False)
+        if st.button("Hide plan" if is_open else "Action plan", key=f"btn_{open_key}", type="primary",
+                     icon=":material/checklist:", use_container_width=True):
+            st.session_state[open_key] = not is_open
+            st.rerun()
+    if not st.session_state.get(open_key, False):
+        return
+
+    def chips(rule_ids) -> str:
+        return "".join(
+            f'<span class="rule-chip {CHIP_TONE.get(result_of.get(r), "")}" title="{html.escape(_rule_label(r))}">'
+            f'{html.escape(_rule_label(r).replace("Rule ", ""))}</span>'
+            for r in sorted(rule_ids, key=rule_sort_key)
+        )
+
+    n_actions = len(plan.steps)
+    parts = [
+        '<div class="ap"><div class="ap-head"><span class="material-symbols-rounded">checklist</span>'
+        f"Action plan: {len(issue_list)} issue{'s' if len(issue_list) != 1 else ''} → "
+        f"{len(plan.by_phase())} stage{'s' if len(plan.by_phase()) != 1 else ''}, {n_actions} action{'s' if n_actions != 1 else ''}</div>"
+        '<div class="ap-sub">Work top to bottom - an earlier stage can resolve an issue before you reach the later ones. '
+        "Numbers show which rules each action addresses.</div>"
+    ]
+    for i, (phase, steps) in enumerate(plan.by_phase(), start=1):
+        title, desc = PHASES[phase]
+        items = "".join(
+            f"<li>{html.escape(st_.text)}{chips(st_.rules)}"
+            + ('<span class="sug">suggested - no saved action for this case</span>' if st_.suggested else "")
+            + "</li>"
+            for st_ in steps
+        )
+        parts.append(
+            f'<div class="ap-phase"><div class="ap-num">{i}</div><div><div class="ap-pt">{html.escape(title)}</div>'
+            f'<div class="ap-pd">{html.escape(desc)}</div><ul>{items}</ul></div></div>'
+        )
+    parts.append("</div>")
+    st.markdown("".join(parts), unsafe_allow_html=True)
+
+    with st.expander("Saved actions per rule (source of this plan)"):
+        for issue in issue_list:
+            rule = rules.get(issue["rule_id"])
+            case = next((c for c in (rule.cases or []) if c.id == issue["case"]), None) if rule else None
+            st.markdown(f"**{_rule_label(issue['rule_id'])}: {rule.name if rule else ''}**")
+            if case and case.action:
+                st.code(case.action, language=None, wrap_lines=True)
+            else:
+                st.caption("No saved action for this case.")
+            if case and case.note:
+                st.caption(case.note)
+
+
+def render_field_season(lot_id: str, season_id: str) -> None:
+    """Data Validation card for one field-season: a chip per rule in the
+    header, then only the FAILED and NEEDS REVIEW rules (failed first), each
+    with a one-line summary and a Review button that opens its evidence.
+    Passed rules are listed under "See all validated rules"."""
+    detail_rows = detail_df[(detail_df["lot_id"] == lot_id) & (detail_df["season_id"] == season_id)].copy()
+    readiness_row = readiness_df[(readiness_df["lot_id"] == lot_id) & (readiness_df["season_id"] == season_id)]
+    detail_rows["_rank"] = detail_rows["result"].map(RESULT_ORDER).fillna(3)
+    detail_rows["_num"] = detail_rows["rule_id"].map(lambda r: rule_sort_key(r))
+    by_rule = detail_rows.sort_values("_num")
+    issues = detail_rows[detail_rows["result"].isin(["FAIL", "REVIEW"])].sort_values(["_rank", "_num"])
+
+    # records shared by every summary line
+    diaries = field_source_records(lot_id, season_id, "diaries")
+    photos = field_source_records(lot_id, season_id, "photos")
+    fertilizer = field_source_records(lot_id, season_id, "fertilizer_applications")
+    season = load_season_bounds().get(season_id)
+
+    chips = "".join(
+        f'<span class="rule-chip {CHIP_TONE.get(r.result, "")}" '
+        f'title="{html.escape(_rule_label(r.rule_id))} · {html.escape(rules[r.rule_id].name if r.rule_id in rules else "")}: '
+        f'{RESULT_STYLE.get(r.result, ("", "", r.result))[2]}">{html.escape(_rule_label(r.rule_id).replace("Rule ", ""))}</span>'
+        for r in by_rule.itertuples()
+    )
+    n_pass = int((detail_rows["result"] == "PASS").sum())
+    with card(f"dv_{lot_id}_{season_id}"):
+        st.markdown(
+            '<div class="dv-head">'
+            '<div class="dv-title"><span class="material-symbols-rounded">fact_check</span>Data Validation '
+            f'{readiness_chip(readiness_row["readiness"].iloc[0])}</div>'
+            f'<div class="dv-sat">Rules satisfied {n_pass}/{len(detail_rows)}'
+            '<span class="material-symbols-rounded" title="Each box is a rule. Green = passed, '
+            'red = failed, amber = needs review. Hover a box for the rule name.">info</span>'
+            f"{chips}</div></div>",
+            unsafe_allow_html=True,
+        )
+        if issues.empty:
+            st.markdown(
+                '<div class="dv-ok"><span class="material-symbols-rounded">check_circle</span>'
+                "All rules passed for this field-season.</div>",
+                unsafe_allow_html=True,
+            )
+        else:
+            _render_action_plan(issues, lot_id, season_id, diaries, photos, fertilizer, season)
+        for row in issues.to_dict("records"):
+            rule = rules.get(row["rule_id"])
+            case = json.loads(row["observations"]).get("case") if row["observations"] else None
+            summary = summarize(
+                row["rule_id"], case, diary=diaries[0] if diaries else None, photos=photos,
+                fertilizer=fertilizer, season=season,
+                season_label=SEASON_LABELS.get(season_id, season_id), fallback=row["reason"],
+            )
+            tone, icon, _word = RESULT_STYLE[row["result"]]
+            open_key = f"fr_open_{lot_id}_{season_id}_{row['rule_id']}"
+            left, right = st.columns([12, 1.6], vertical_alignment="center")
+            with left:
+                st.markdown(
+                    f'<div class="issue {tone}"><span class="material-symbols-rounded">{icon}</span><div>'
+                    f'<div class="it">{html.escape(_rule_label(row["rule_id"]))}: '
+                    f'{html.escape(rule.name if rule else "")}</div>'
+                    f'<div class="is">{html.escape(summary)}</div></div></div>',
+                    unsafe_allow_html=True,
+                )
+            with right:
+                is_open = st.session_state.get(open_key, False)
+                if st.button("Hide" if is_open else "Review", key=f"btn_{open_key}", use_container_width=True):
+                    st.session_state[open_key] = not is_open
+                    st.rerun()
+            if st.session_state.get(open_key, False):
+                with st.container(key=f"dvdetail_{lot_id}_{season_id}_{row['rule_id']}"):
+                    _rule_evidence(rule, row, lot_id, season_id)
+
+        with st.expander("See all validated rules"):
+            for row in by_rule.to_dict("records"):
+                rule = rules.get(row["rule_id"])
+                tone, icon, word = RESULT_STYLE.get(row["result"], ("", "remove", row["result"]))
+                st.markdown(
+                    f'<div class="issue {tone}"><span class="material-symbols-rounded">{icon}</span><div>'
+                    f'<div class="it">{html.escape(_rule_label(row["rule_id"]))}: {html.escape(rule.name if rule else "")} · {word}</div>'
+                    f'<div class="is">{html.escape(row["reason"])}</div></div></div>',
+                    unsafe_allow_html=True,
+                )
 
 
 def show_field(rows: pd.DataFrame, name: str) -> None:
@@ -273,7 +438,7 @@ def _with_names(df: pd.DataFrame) -> pd.DataFrame:
     return df.assign(_name=[_name(n, i) for n, i in zip(df["field_name"], df["lot_id"])])
 
 
-section("Field-season detail", "See each rule's reason, observations and source records for one field.")
+section("Field-season detail", "Pick a field from the filtered list, or search any field, to see each rule's reason, observations and source records.")
 mode = st.radio(
     "Find a field",
     ["From the filtered list", "Search by name or ID"],
@@ -283,13 +448,22 @@ mode = st.radio(
 )
 
 if mode == "From the filtered list":
+    with st.expander(f"Filters · {n_active} active" if n_active else "Filters", expanded=n_active > 0, icon=":material/filter_list:"):
+        render_filters()
     named = _with_names(readiness_filtered)
     field_names = sorted(named["_name"].unique(), key=str.casefold)
+    st.markdown(
+        f'<div class="sec-cap">{len(readiness_filtered):,} field-season{"s" if len(readiness_filtered) != 1 else ""} '
+        f'{"match the filters" if n_active else "in this run (no filters)"}</div>',
+        unsafe_allow_html=True,
+    )
+    if not readiness_filtered.empty:
+        st.altair_chart(readiness_status_bar(readiness_filtered), use_container_width=True)
     if not field_names:
-        st.caption("No field matches the filters above.")
+        st.caption("No field matches all the filters. Remove one, or use Clear filters.")
     else:
         picked = st.selectbox(
-            f"Field ({len(field_names):,} matching the filters)",
+            f"Field ({len(field_names):,} field{'s' if len(field_names) != 1 else ''} {'matching the filters' if n_active else 'in this run'})",
             field_names,
             index=None,
             placeholder="Choose a field (type to narrow the list)",
@@ -332,7 +506,32 @@ else:
         else:
             show_field(hits, found[0])
 
-section("CSV export", "Exports respect the active filters above. Choose Full Run to ignore filters.")
+section("CSV export", "Filtered results follow the filters in “From the filtered list”, even while they're hidden. Choose Full Run to ignore them.")
+
+
+def _filter_summary() -> str:
+    parts = []
+    if sel["rule"]:
+        parts.append("Rule " + ", ".join(sel["rule"]))
+    if sel["readiness"]:
+        parts.append("Readiness " + ", ".join(READINESS_LABEL.get(r, r) for r in sel["readiness"]))
+    for name, label in (("season", "Season"), ("tsag", "TSAG"), ("ia", "IA"), ("ris", "RIS")):
+        if sel[name]:
+            parts.append(f"{label} " + ", ".join(map(str, sel[name])))
+    if sel["min_fail"]:
+        parts.append(f"≥{sel['min_fail']} failed rules")
+    if sel["min_review"]:
+        parts.append(f"≥{sel['min_review']} rules needing review")
+    return " · ".join(parts)
+
+
+_summary = _filter_summary()
+st.markdown(
+    f'<div class="sec-cap"><b>Active filters:</b> {html.escape(_summary)} '
+    f'({len(readiness_filtered):,} field-seasons)</div>'
+    if _summary else '<div class="sec-cap">No filters active - “Filtered results” is the full run.</div>',
+    unsafe_allow_html=True,
+)
 
 export_scope = st.radio("Scope", ["Filtered results", "Full current validation run"], horizontal=True)
 export_df = detail_df if export_scope == "Full current validation run" else filtered

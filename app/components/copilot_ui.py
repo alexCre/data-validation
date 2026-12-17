@@ -145,6 +145,7 @@ def _render_attachment(attachment: dict) -> None:
     elif attachment["type"] == "open_field_review":
         if st.button("Open in Field Review", key=f"open_fr_{attachment['rule_id']}"):
             st.session_state["field_review_rule_filter"] = [attachment["rule_id"]]
+            st.session_state["fr_detail_mode"] = "From the filtered list"  # where the filters are shown
             st.switch_page("pages/field_review.py")
 
     elif attachment["type"] == "rule_request":

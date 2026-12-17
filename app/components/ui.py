@@ -221,6 +221,49 @@ h2, h3 { margin-top: .4rem; }
 .theme-switch button[aria-checked="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px var(--shadow-a), 0 1px 3px var(--shadow-b); }
 .theme-switch button:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 
+
+/* ---- Field Review: Data Validation card ---- */
+.dv-head { display: flex; align-items: center; justify-content: space-between; gap: .8rem 1.2rem; flex-wrap: wrap; margin-bottom: .2rem; }
+.dv-title { display: flex; align-items: center; gap: .55rem; font-size: 1.15rem; font-weight: 650; color: var(--ink); }
+.dv-title .material-symbols-rounded { font-size: 24px; color: var(--ink-2); }
+.dv-sat { display: flex; align-items: center; gap: .35rem; color: var(--muted); font-size: .85rem; font-weight: 500; flex-wrap: wrap; }
+.dv-sat .material-symbols-rounded { font-size: 16px; cursor: help; margin-right: .2rem; }
+.rule-chip {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 1.9rem; height: 1.75rem;
+  padding: 0 .35rem; border-radius: 7px; font-size: .82rem; font-weight: 650; font-variant-numeric: tabular-nums;
+  border: 1px solid var(--border); background: var(--chip-bg); color: var(--ink-2); cursor: default;
+}
+.rule-chip.good { background: var(--good-soft); color: var(--good-ink); border-color: var(--good-border); }
+.rule-chip.bad  { background: var(--bad-soft);  color: var(--bad);      border-color: var(--bad-border); }
+.rule-chip.warn { background: var(--warn-soft); color: var(--warn);     border-color: var(--warn-border); }
+.issue { display: flex; gap: .65rem; align-items: flex-start; padding: .15rem 0; }
+.issue .material-symbols-rounded { font-size: 20px; line-height: 1.3; }
+.issue .it { font-weight: 650; font-size: .95rem; }
+.issue .is { color: var(--muted); font-size: .9rem; margin-top: .1rem; line-height: 1.4; }
+.issue.fail .material-symbols-rounded, .issue.fail .it { color: var(--bad); }
+.issue.review .material-symbols-rounded, .issue.review .it { color: var(--warn); }
+.issue.pass .material-symbols-rounded, .issue.pass .it { color: var(--good-ink); }
+.dv-ok { display: flex; gap: .5rem; align-items: center; color: var(--good-ink); font-weight: 600; padding: .3rem 0; }
+.dv-ok .material-symbols-rounded { font-size: 20px; }
+[class*="st-key-dvdetail"] { border-left: 3px solid var(--border); padding-left: 1rem; margin: 0 0 .4rem 1.9rem; }
+
+
+/* ---- Field Review: consolidated action plan ---- */
+.dv-bar { display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .88rem; }
+.ap { border: 1px solid var(--brand-border); background: var(--brand-soft); border-radius: 12px; padding: .9rem 1.1rem; margin: .2rem 0 .6rem 0; }
+.ap-head { font-weight: 650; color: var(--ink); display: flex; align-items: center; gap: .45rem; }
+.ap-head .material-symbols-rounded { font-size: 20px; color: var(--brand); }
+.ap-sub { color: var(--muted); font-size: .85rem; margin: .1rem 0 .5rem 0; }
+.ap-phase { display: flex; gap: .7rem; margin-top: .7rem; }
+.ap-num { flex: 0 0 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--brand); color: #fff; font-weight: 700;
+  font-size: .82rem; display: flex; align-items: center; justify-content: center; }
+.ap-pt { font-weight: 650; color: var(--ink); }
+.ap-pd { color: var(--muted); font-size: .82rem; }
+.ap ul { margin: .3rem 0 0 0; padding-left: 1.1rem; }
+.ap li { margin: .25rem 0; color: var(--ink-2); font-size: .9rem; line-height: 1.45; }
+.ap .rule-chip { height: 1.3rem; min-width: 1.5rem; font-size: .72rem; margin-left: .25rem; vertical-align: 1px; }
+.ap .sug { font-size: .72rem; color: var(--muted); font-style: italic; margin-left: .35rem; }
+
 /* ---- Login ---- */
 .login-wrap { text-align: center; margin-bottom: .6rem; }
 .login-logo {
