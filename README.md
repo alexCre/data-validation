@@ -104,7 +104,7 @@ Reports observed throughput on the real ~32k-field-season dataset.
    in this export and no active rule (C1-C9) depends on them.
 2. **Dashboard** - see READY/NEEDS_REVIEW/FAILED counts and per-rule pass
    rates from the run you just kicked off.
-3. **Rules** - browse C1-C9. In the Rule Builder, try:
+3. **Rules** - browse the base rule pack (C1 Crop Verification, C2 Monitoring Photo Date Window, C3 Planting Date Window, C4 Straw Management Date, C5 Fertilizer Application Date). In the Rule Builder, try:
    - `"Planting date must be after straw management date."` -> COMPILED
    - `"Crop observations across the season must follow a plausible crop
      progression and must not move backwards."` -> UNSUPPORTED_CAPABILITY;
@@ -205,7 +205,7 @@ adapter.
 See `docs/ARCHITECTURE.md` for the data-flow diagram. Top-level:
 `adapters/` (real-CSV -> canonical DuckDB), `catalog/` (semantic
 catalog/category mappings/season config), `validation/` (DSL, operator
-registry, engine), `rules/` (C1-C9 YAML), `agents/` (Rule Authoring,
+registry, engine), `rules/` (base rule YAML; retired ones in `rules/archive/`), `agents/` (Rule Authoring,
 Capability Extension, Validation Copilot, and shared LLM providers),
 `copilot/` (the Copilot's tool models/registry/tools/session state - see
 [Validation Copilot](#validation-copilot)), `persistence/` (DuckDB store),

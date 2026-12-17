@@ -20,7 +20,12 @@ class RuleValidationError(Exception):
 
 def validate_rule(rule: Rule, known_fields: set[str]) -> list[str]:
     errors: list[str] = []
-    _validate_node(rule.expression, known_fields, errors)
+    if rule.expression is not None:
+        _validate_node(rule.expression, known_fields, errors)
+    for case in rule.cases or []:
+        _validate_node(case.when, known_fields, errors)
+    if rule.cases and len({c.id for c in rule.cases}) != len(rule.cases):
+        errors.append("case ids must be unique within a rule")
     return errors
 
 

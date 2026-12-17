@@ -140,9 +140,38 @@ def evaluate_rule_for_context(
             evaluated_at=evaluated_at,
         )
 
-    outcome = evaluate(rule.expression, context)
     observations = _collect_observations(rule, context)
     missing_inputs: list[str] = []
+
+    if rule.cases:
+        # Decision table: first case whose condition is True wins. A condition
+        # that is unknown (None) does not match - it falls through to later
+        # cases and finally to the rule's default.
+        matched = next((c for c in rule.cases if evaluate(c.when, context) is True), None)
+        if matched is not None:
+            result = ResultStatus(matched.result.value)
+            reason = f"{rule.name}: {matched.label}"
+            observations["case"] = matched.id
+        else:
+            result = ResultStatus(rule.default_result.value)
+            reason = f"{rule.name}: {rule.default_label or 'no case matched'}"
+            observations["case"] = "default"
+        if result in (ResultStatus.REVIEW, ResultStatus.FAIL):
+            missing_inputs = _missing_inputs(rule, context)
+        return ValidationResult(
+            validation_run_id=validation_run_id,
+            lot_id=lot_id,
+            season_id=season_id,
+            rule_id=rule.rule_id,
+            rule_version=rule.version,
+            result=result,
+            reason=reason,
+            observations=observations,
+            missing_inputs=missing_inputs,
+            evaluated_at=evaluated_at,
+        )
+
+    outcome = evaluate(rule.expression, context)
 
     if outcome is None:
         result = ResultStatus(rule.missing_data.value)

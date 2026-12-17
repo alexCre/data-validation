@@ -1,9 +1,11 @@
+# RETIRED (Dec 2026): C6 is replaced by C4 Straw Management Date (rules/C4.yaml).
+# Kept for reference only - not loaded or run.
 rule_id: C6
 name: Planting vs Straw Management
 version: 1
 description: Planting date must be after straw management date.
 scope: field_season
-status: ACTIVE
+status: DISABLED
 required_inputs: [diaries.planting_date, diaries.straw_management_date]
 missing_data: REVIEW
 expression:

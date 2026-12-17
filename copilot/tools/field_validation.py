@@ -105,7 +105,7 @@ def register(registry: CopilotToolRegistry) -> None:
         "get_field_source_records",
         "Raw underlying records for one field-season, to drill down beyond a rule's PASS/FAIL/REVIEW "
         "verdict into the actual values behind it - e.g. every fertilizer_applications row (applied_date, "
-        "applied_amount_kg, in application order) for a field flagged by C9, or the diaries/photos rows "
+        "applied_amount_kg, in application order) for a field flagged by C5, or the diaries/photos rows "
         "behind another rule. table must be one of 'fertilizer_applications', 'diaries', 'photos'.",
         FieldSourceRecordsInput,
         FieldSourceRecordsOutput,

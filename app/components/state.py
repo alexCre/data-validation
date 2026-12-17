@@ -21,7 +21,7 @@ from agents.providers.mock_provider import MockProvider
 from agents.rule_authoring import RuleAuthoringAgent
 from catalog.loader import known_fields
 from persistence import duckdb_store
-from validation.dsl.loader import delete_rule_file, load_all_rules, save_rule_file
+from validation.dsl.loader import archived_rule_ids, delete_rule_file, load_all_rules, save_rule_file
 from validation.dsl.validate import RuleValidationError, validate_rule
 from validation.engine import run_batch
 from validation.models import RuleStatus
@@ -79,8 +79,9 @@ def get_custom_rules():
     the static C1-C9 rules even though a prior Run Data Validation may have
     also persisted those into the same store (see run_validation)."""
     static_ids = {r.rule_id for r in get_rules(validate=False)}
+    hidden = static_ids | archived_rule_ids()  # retired base rules are not "custom"
     all_stored = duckdb_store.load_all_rules(get_store_connection())
-    return [r for r in all_stored if r.rule_id not in static_ids]
+    return [r for r in all_stored if r.rule_id not in hidden]
 
 
 def next_custom_rule_id() -> str:
@@ -91,7 +92,7 @@ def next_custom_rule_id() -> str:
     static_ids = [r.rule_id for r in get_rules(validate=False)]
     custom_ids = [r.rule_id for r in duckdb_store.load_all_rules(get_store_connection())]
     highest = 0
-    for rule_id in static_ids + custom_ids:
+    for rule_id in static_ids + custom_ids + sorted(archived_rule_ids()):  # never reuse a retired id
         match = re.fullmatch(r"C(\d+)", rule_id)
         if match:
             highest = max(highest, int(match.group(1)))
@@ -143,7 +144,9 @@ def run_validation(season_ids: list[str] | None = None) -> str:
     # Merge in any custom rules activated via the Rules page (persisted in
     # the store, not in rules/*.yaml) so Run Validation picks them up too -
     # static rules win on rule_id collisions since they were just re-saved.
-    combined_rules = {r.rule_id: r for r in duckdb_store.load_active_rules(store_con)}
+    # Retired base rules (rules/archive/) were stored as ACTIVE by earlier runs - skip them.
+    retired = archived_rule_ids()
+    combined_rules = {r.rule_id: r for r in duckdb_store.load_active_rules(store_con) if r.rule_id not in retired}
     combined_rules.update({r.rule_id: r for r in static_rules})
     rules = list(combined_rules.values())
 

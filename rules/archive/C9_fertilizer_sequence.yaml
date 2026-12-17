@@ -1,3 +1,5 @@
+# RETIRED (Dec 2026): C9 is replaced by C5 Fertilizer Application Date (rules/C5.yaml).
+# Kept for reference only - not loaded or run.
 rule_id: C9
 name: Fertilizer sequence
 version: 1
@@ -6,7 +8,7 @@ description: >
   order: 1st, 2nd, ...), must have non-decreasing applied_date - a later
   application must not have been applied before an earlier one.
 scope: field_season
-status: ACTIVE
+status: DISABLED
 required_inputs: [fertilizer_applications]
 missing_data: REVIEW
 expression:

@@ -1,3 +1,5 @@
+# RETIRED (Dec 2026): C8 is replaced by C5 Fertilizer Application Date (rules/C5.yaml).
+# Kept for reference only - not loaded or run.
 rule_id: C8
 name: Fertilizer before planting
 version: 1
@@ -9,7 +11,7 @@ description: >
   usable date - it only drives REVIEW when no application for that
   lot/season has any date at all.
 scope: field_season
-status: ACTIVE
+status: DISABLED
 required_inputs: [diaries.planting_date, fertilizer_applications]
 missing_data: REVIEW
 expression:

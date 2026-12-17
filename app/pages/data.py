@@ -27,7 +27,7 @@ from app.components.state import (
 
 page_header(
     "Data & Setup",
-    "Choose the seasons to validate and run the deterministic C1-C9 rules. No LLM is used on this page.",
+    "Choose the seasons to validate and run the deterministic validation rules. No LLM is used on this page.",
     eyebrow="Step 1 · Validate",
     chips=[chip(current_region().title(), "brand", dot=True), chip("PII-stripped", "good", dot=True)],
 )
@@ -125,9 +125,9 @@ for col, (table, source_map, allowed_columns) in zip(source_cols, sources):
 section("Data not present in this dataset")
 st.info(
     "`farmers`, `contracts`, `riceid`, and `lipa` sources are not part of this export, "
-    "and no active rule (C1-C9) depends on them - they're documented in the catalog "
+    "and no active rule depends on them - they're documented in the catalog "
     "schema only so a future rule referencing them is recognized as legitimate rather "
-    "than hallucinated. Season date boundaries (used by C4/C7) come from the editable "
+    "than hallucinated. Season date boundaries (used by C3) come from the editable "
     "config in `catalog/season_bounds.yaml`, not from a seasons.csv."
 )
 

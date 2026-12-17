@@ -34,6 +34,32 @@ three-valued logic across a collection: `exists` returns `True` if any item
 is a definite match, `None` if none match but at least one is unknown, and
 `False` only if every item is a definite non-match.
 
+## Decision-table rules (`cases`)
+
+A boolean `expression` gives two outcomes (PASS/FAIL) plus one missing-data
+outcome. A rule that needs more - e.g. FAIL in one situation, REVIEW in
+another, PASS when there is nothing to evaluate - uses an ordered `cases` list
+instead (a rule has one or the other, never both):
+
+```yaml
+cases:
+  - id: diary_rice__photo_non_rice      # stored on each result as observations.case
+    label: "Field diary says rice, but there are Non-rice photos."   # becomes the reason
+    result: FAIL                        # PASS / FAIL / REVIEW / NOT_APPLICABLE
+    action: "Confirm actual crop with farmer. ..."   # saved for later; not surfaced yet
+    when: {operator: and, args: [...]}  # any expression
+default_result: PASS                    # when no case matches
+default_label: "Nothing to contradict, or nothing to evaluate."
+```
+
+Cases are checked in order and the first whose `when` is `True` wins; a `when`
+that is unknown (`None`) does not match. `missing_data` is not used.
+`rules/C1.yaml` (Crop Verification) is the reference example.
+
+Retired or parked rules go in `rules/archive/` - never loaded or run, and
+their ids are kept out of the stored-rules merge in Run Validation (see
+`validation.dsl.loader.archived_rule_ids`).
+
 ## Predicate-scoped fields
 
 Inside a `filter`/`count_where`/`exists` predicate, `{field: "item.category"}`
@@ -41,7 +67,8 @@ resolves against the current collection item, not the top-level context.
 
 ## Adding a new rule
 
-1. Write it as YAML under `rules/`, following the pattern of `rules/C1.yaml`.
+1. Write it as YAML under `rules/`, following `rules/C4.yaml` (boolean
+   expression) or `rules/C1.yaml` (decision table with `cases`).
 2. If it needs a crop/category mapping, add it to
    `catalog/category_mappings.yaml` and reference it via
    `params: {mapping: "$mapping_name"}` (resolved at load time, see

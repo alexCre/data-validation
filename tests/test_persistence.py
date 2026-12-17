@@ -91,3 +91,19 @@ def test_activated_custom_rule_participates_in_a_later_batch_run(tmp_path):
 
     assert any(r.rule_id == "CUSTOM_D" for r in results)
     assert any(r.rule_id == "C1" for r in results)
+
+
+def test_retired_base_rules_are_not_rerun_from_the_store(tmp_path):
+    """C4/C7 (and the old C1-C3 definitions) were stored as ACTIVE by runs
+    before they were retired; the archive list keeps retired ids out of the
+    stored-rules merge, and a re-used id (C1-C3) is served by the live file."""
+    from validation.dsl.loader import archived_rule_ids, load_all_rules
+
+    retired = archived_rule_ids()
+    assert {"C6", "C7", "C8", "C9"} <= retired
+    live = {r.rule_id: r for r in load_all_rules()}
+    assert set(live) == {"C1", "C2", "C3", "C4", "C5"}
+    assert live["C2"].name == "Monitoring Photo Date Window"
+    assert live["C3"].name == "Planting Date Window"
+    assert live["C4"].name == "Straw Management Date"
+    assert live["C5"].name == "Fertilizer Application Date"

@@ -1,26 +1,73 @@
 rule_id: C2
-name: Rice vs Non-rice
+name: Monitoring Photo Date Window
 version: 1
 description: >
-  If the diary-reported crop is rice, there must be no Non-rice-categorized
-  photo for the same lot/season.
+  Monitoring photos must be taken from the planting date recorded in the
+  Field Diary until 120 days thereafter. Fails when any monitoring photo
+  (category Drainage, Flooding, Saturated or Dry) is dated outside
+  [planting date, planting date + 120 days]. Needs review when there are
+  dated monitoring photos but no planting date. Passes otherwise - including
+  when there are no monitoring photos to evaluate. A photo without a date is
+  ignored.
 scope: field_season
 status: ACTIVE
-required_inputs: [diaries.crop, photos]
-missing_data: REVIEW
-expression:
-  operator: not
-  args:
-    - operator: and
+required_inputs: [photos, diaries.planting_date]
+# Ordered decision table - first matching case wins, unmatched -> default.
+# `action` = follow-up procedure for the field team; saved here, not yet applied.
+cases:
+  - id: monitoring_photo_outside_window
+    label: "A monitoring photo is dated outside planting date to planting date + 120 days."
+    result: FAIL
+    action: |-
+      1. Check cultivation timeline for sequence of photos and planting date.
+      2. Check if the photo is linked to the correct lot.
+         - If yes, move to next step of checking datestamp.
+         - If no, link to correct lot.
+      3. Check if the photo datestamp matches the season in question.
+         - If yes, confirm planting date with farmer.
+           - If planting date is correct, unlink from current season and manually upload to correct season, if possible.
+           - If planting date is not correct, collect new field diary.
+         - If no, check the date on photo if it matches datestamp in LynxAWD.
+           - If matching, unlink from current season. It may be necessary to move to correct season if verification is not yet started.
+           - If not matching, enter correct datestamp.
+    when:
+      operator: exists_ignoring_unknown
       args:
-        - operator: equals
+        - field: photos
+        - operator: and
           args:
-            - field: diaries.crop
-            - value: rice
-        - operator: exists
+            - operator: in_set
+              args: [{field: item.category}]
+              params: {values: $monitoring_photo_categories}
+            - operator: not
+              args:
+                - operator: date_between
+                  args:
+                    - field: item.capture_date
+                    - field: diaries.planting_date
+                    - operator: add_days
+                      args: [{field: diaries.planting_date}, {value: 120}]
+
+  - id: no_planting_date__has_monitoring_photos
+    label: "There are dated monitoring photos, but no planting date in the Field Diary."
+    result: REVIEW
+    when:
+      operator: and
+      args:
+        - operator: not
+          args:
+            - operator: is_present
+              args: [{field: diaries.planting_date}]
+        - operator: exists_ignoring_unknown
           args:
             - field: photos
-            - operator: equals
+            - operator: and
               args:
-                - field: item.category
-                - value: "Non-rice"
+                - operator: in_set
+                  args: [{field: item.category}]
+                  params: {values: $monitoring_photo_categories}
+                - operator: is_present
+                  args: [{field: item.capture_date}]
+
+default_result: PASS
+default_label: "All monitoring photos are within the window, or there is nothing to evaluate."

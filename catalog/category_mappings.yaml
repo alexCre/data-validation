@@ -1,6 +1,16 @@
+# Crop <-> photo-category vocabulary. Rule files reference an entry by name
+# in a params value ("$rice_photo_categories"); see validation/dsl/loader.py.
+
+# Photo categories that show a RICE crop stage (vs the "Non-rice" category).
+# Used by C1 (Crop Verification).
+rice_photo_categories: [Installation, Drainage, Flooding, Saturated, Dry]
+
 # Reserved for a future rule that needs a crop <-> photo-category ontology
-# via the `mapped_equals` operator. No currently active rule (C1-C9)
-# references this - C2/C3 compare crop and photo category directly.
+# via the `mapped_equals` operator.
 crop_to_photo_category:
   rice: [Installation, Drainage, Flooding, Saturated, Dry]
   others: ["Non-rice"]
+
+# Water-level MONITORING photo categories (excludes Installation and Non-rice).
+# Used by C2 (Monitoring Photo Date Window).
+monitoring_photo_categories: [Drainage, Flooding, Saturated, Dry]

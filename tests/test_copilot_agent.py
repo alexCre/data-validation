@@ -45,9 +45,9 @@ def test_field_question_calls_field_tools(copilot, run_id):
 
 
 def test_download_request_calls_export(copilot, run_id):
-    result = copilot.run([{"role": "user", "content": "Download the fields failing C6."}])
+    result = copilot.run([{"role": "user", "content": "Download the fields failing C4."}])
     assert result.tool_calls[0].tool_name == "export_validation_csv"
-    assert result.tool_calls[0].arguments.get("rule_id") == "C6"
+    assert result.tool_calls[0].arguments.get("rule_id") == "C4"
     assert result.tool_calls[0].arguments.get("result") == "FAIL"
 
 
@@ -88,12 +88,12 @@ def test_unsupported_capability_status_is_surfaced(registry, monkeypatch):
 
 
 def test_followup_message_can_reuse_prior_context(copilot, run_id):
-    first = copilot.run([{"role": "user", "content": "Show me C6 failures."}])
+    first = copilot.run([{"role": "user", "content": "Show me C4 failures."}])
     assert first.tool_calls[0].tool_name == "get_validation_results"
-    assert first.tool_calls[0].arguments["rule_id"] == "C6"
+    assert first.tool_calls[0].arguments["rule_id"] == "C4"
 
     history = [
-        {"role": "user", "content": "Show me C6 failures."},
+        {"role": "user", "content": "Show me C4 failures."},
         {"role": "assistant", "content": first.text},
         {"role": "user", "content": "Download them."},
     ]

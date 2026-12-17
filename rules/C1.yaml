@@ -1,22 +1,84 @@
 rule_id: C1
-name: First photo is Installation or Non-rice
+name: Crop Verification
 version: 1
 description: >
-  The earliest photo by capture_date (not upload time) must be categorized
-  as Installation or Non-rice.
+  Are the photos, if available, consistent with the crop planted as declared
+  by the farmer in the field diary? Fails when the photos contradict the
+  diary (diary says rice but there are Non-rice photos, or diary says
+  non-rice but there are rice-stage photos). Needs review when there is no
+  field diary but there are rice-stage photos. Passes otherwise - including
+  when there is nothing to evaluate (no photos). "Rice-stage photo" means
+  category Installation, Drainage, Flooding, Saturated or Dry; a blank diary
+  crop counts as no diary; a field with both kinds of photo is judged on the
+  contradicting ones.
 scope: field_season
 status: ACTIVE
-required_inputs: [photos]
-missing_data: REVIEW
-expression:
-  operator: in_set
-  args:
-    - operator: get_field
+required_inputs: [diaries.crop, photos]
+# Ordered decision table - first matching case wins, unmatched -> default.
+# `action` = the follow-up for the field team; saved here, not yet applied.
+cases:
+  - id: diary_rice__photo_non_rice
+    label: "Field diary says rice, but there are Non-rice photos."
+    result: FAIL
+    action: >-
+      Confirm actual crop with farmer. If rice, unlink photos. If non-rice,
+      change Field Diary to "Non-rice".
+    when:
+      operator: and
       args:
-        - operator: first_by
+        - operator: equals
+          args: [{field: diaries.crop}, {value: rice}]
+        - operator: exists_ignoring_unknown
           args:
             - field: photos
-          params: {key_field: capture_date}
-      params: {field_name: category}
-  params:
-    values: [Installation, "Non-rice"]
+            - operator: equals
+              args: [{field: item.category}, {value: "Non-rice"}]
+
+  - id: diary_non_rice__photo_rice
+    label: "Field diary says non-rice, but there are rice-stage photos."
+    result: FAIL
+    action: >-
+      Confirm actual crop with farmer. If rice, collect new Field Diary. If
+      non-rice, unlink photos.
+    when:
+      operator: and
+      args:
+        - operator: is_present
+          args: [{field: diaries.crop}]
+        - operator: not_equals
+          args: [{field: diaries.crop}, {value: rice}]
+        - operator: not_equals
+          args: [{field: diaries.crop}, {value: ""}]
+        - operator: exists_ignoring_unknown
+          args:
+            - field: photos
+            - operator: in_set
+              args: [{field: item.category}]
+              params: {values: $rice_photo_categories}
+
+  - id: no_diary__photo_rice
+    label: "No field diary, but there are rice-stage photos."
+    result: REVIEW
+    action: >-
+      Confirm actual crop with farmer. If rice, collect Field Diary. If
+      non-rice, unlink photos.
+    when:
+      operator: and
+      args:
+        - operator: or
+          args:
+            - operator: not
+              args:
+                - operator: is_present
+                  args: [{field: diaries.crop}]
+            - operator: equals
+              args: [{field: diaries.crop}, {value: ""}]
+        - operator: exists_ignoring_unknown
+          args:
+            - field: photos
+            - operator: in_set
+              args: [{field: item.category}]
+              params: {values: $rice_photo_categories}
+
+default_result: PASS
+default_label: "Photos are consistent with the declared crop, or there is nothing to evaluate."

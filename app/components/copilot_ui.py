@@ -31,7 +31,7 @@ from copilot.tools.rule_authoring import get_cached_compilation_result
 
 EXAMPLE_PROMPTS = [
     "Why are so many fields failing?",
-    "Show me C9 failures.",
+    "Show me C5 failures.",
     "Why did LOT-123437 fail?",
     "Show me the fertilizer application dates for LOT-123437.",
     "Download all failed field-seasons.",
@@ -190,7 +190,7 @@ def render_copilot_chat() -> None:
     if not is_configured():
         st.info(
             "ANTHROPIC_API_KEY is not set - using the offline mock Copilot (keyword-based heuristics, "
-            "not a real LLM) so this stays usable for a demo. Deterministic C1-C9 validation elsewhere "
+            "not a real LLM) so this stays usable for a demo. Deterministic rule validation elsewhere "
             "is unaffected either way."
         )
 

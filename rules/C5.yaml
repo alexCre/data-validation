@@ -1,35 +1,63 @@
 rule_id: C5
-name: Installation before planting
+name: Fertilizer Application Date
 version: 1
 description: >
-  Every photo categorized Installation must have a capture_date within
-  [season Start Date - 1 month, season End Date + 3 months].
+  In the Field Diary, fertilizer application dates must be after the planting
+  date and follow a sequential order (e.g. the 2nd application must be after
+  the 1st). An application on the planting day fails (strict). Rows that share
+  a date are the different fertilizer products of ONE application, so the
+  sequence check is: in recording order (application_id), no row may be dated
+  earlier than a row recorded before it - i.e. each application date is
+  strictly after the previous one. Needs review when there are dated
+  applications but no planting date. Passes when there are no dated
+  applications to evaluate. An application row without a date is ignored.
 scope: field_season
 status: ACTIVE
-required_inputs: [photos, season.start_date, season.end_date]
-missing_data: REVIEW
-expression:
-  operator: not
-  args:
-    - operator: exists
+required_inputs: [fertilizer_applications, diaries.planting_date]
+# Ordered decision table - first matching case wins, unmatched -> default.
+# `action` / `note` = follow-up and Field Diary entry guidance; saved here, not yet applied.
+cases:
+  - id: applied_on_or_before_planting
+    label: "A fertilizer application is dated on or before the planting date."
+    result: FAIL
+    action: Confirm with farmer and collect new Field Diary.
+    note: "Field Diary entry: reject input that does not follow the condition."
+    when:
+      operator: exists_ignoring_unknown
       args:
-        - field: photos
-        - operator: and
+        - field: fertilizer_applications
+        - operator: not
           args:
-            - operator: equals
-              args:
-                - field: item.category
-                - value: Installation
-            - operator: not
-              args:
-                - operator: date_between
-                  args:
-                    - field: item.capture_date
-                    - operator: add_months
-                      args:
-                        - field: season.start_date
-                        - value: -1
-                    - operator: add_months
-                      args:
-                        - field: season.end_date
-                        - value: 3
+            - operator: date_after
+              args: [{field: item.applied_date}, {field: diaries.planting_date}]
+
+  - id: applications_out_of_sequence
+    label: "Fertilizer applications are not in sequential date order (a later-recorded application is dated before an earlier one)."
+    result: FAIL
+    action: Confirm with farmer and collect new Field Diary.
+    note: "Field Diary entry: reject input that does not follow the condition."
+    when:
+      operator: not
+      args:
+        - operator: is_non_decreasing
+          args: [{field: fertilizer_applications}]
+          params: {order_field: application_id, value_field: applied_date}  # same-date rows = one application
+
+  - id: no_planting_date__has_fertilizer
+    label: "There are dated fertilizer applications, but no planting date."
+    result: REVIEW
+    when:
+      operator: and
+      args:
+        - operator: not
+          args:
+            - operator: is_present
+              args: [{field: diaries.planting_date}]
+        - operator: exists_ignoring_unknown
+          args:
+            - field: fertilizer_applications
+            - operator: is_present
+              args: [{field: item.applied_date}]
+
+default_result: PASS
+default_label: "Fertilizer applications are after planting and in sequence, or there is nothing to evaluate."

@@ -33,7 +33,7 @@ from validation.models import Rule, RuleStatus
 
 page_header(
     "Rules",
-    "The base C1-C9 rule pack, custom rules, and the agentic Rule Builder. Agents propose; only you activate.",
+    "The base rule pack, custom rules, and the agentic Rule Builder. Agents propose; only you activate.",
     eyebrow="Configure",
 )
 
@@ -49,8 +49,8 @@ st.dataframe(
             "status": r.status.value,
             "version": r.version,
             "required_inputs": ", ".join(r.required_inputs),
-            "operator": r.expression.operator,
-            "missing_data_policy": r.missing_data.value,
+            "operator": r.expression.operator if r.expression else f"decision table ({len(r.cases)} cases)",
+            "missing_data_policy": r.missing_data.value if r.expression else f"via cases (default {r.default_result.value})",
         }
         for r in rules
     ],
@@ -95,8 +95,8 @@ else:
                 "status": r.status.value,
                 "version": r.version,
                 "required_inputs": ", ".join(r.required_inputs),
-                "operator": r.expression.operator,
-                "missing_data_policy": r.missing_data.value,
+                "operator": r.expression.operator if r.expression else f"decision table ({len(r.cases)} cases)",
+                "missing_data_policy": r.missing_data.value if r.expression else f"via cases (default {r.default_result.value})",
             }
             for r in custom_rules
         ],
@@ -134,7 +134,7 @@ if not is_configured():
     st.info(
         "ANTHROPIC_API_KEY is not set - using the offline mock agent (keyword-based "
         "heuristics, not a real LLM) so this page stays usable for a demo. Deterministic "
-        "C1-C9 validation on the other pages is unaffected either way."
+        "rule validation on the other pages is unaffected either way."
     )
 
 provider = "anthropic" if is_configured() else "mock"

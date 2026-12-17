@@ -1,27 +1,40 @@
 rule_id: C4
-name: Photos outside season
+name: Straw Management Date
 version: 1
 description: >
-  Every photo's capture_date must fall between the season's Start Date and
-  120 days after the diary-reported planting date (the monitoring window
-  for a crop cycle), not the season's official End Date.
+  In the Field Diary, the straw management date must be before the planting
+  date (strictly - the same day fails). Needs review when there is a straw
+  management date but no planting date. Passes when there is no straw
+  management date to evaluate.
 scope: field_season
 status: ACTIVE
-required_inputs: [photos, season.start_date, diaries.planting_date]
-missing_data: REVIEW
-expression:
-  operator: not
-  args:
-    - operator: exists
+required_inputs: [diaries.straw_management_date, diaries.planting_date]
+# Ordered decision table - first matching case wins, unmatched -> default.
+# `action` / `note` = follow-up and Field Diary entry guidance; saved here, not yet applied.
+cases:
+  - id: straw_not_before_planting
+    label: "Straw management date is not before the planting date."
+    result: FAIL
+    action: Confirm with farmer and collect new Field Diary.
+    note: "Field Diary entry: reject input that does not follow the condition."
+    when:
+      operator: not
       args:
-        - field: photos
+        - operator: date_before
+          args: [{field: diaries.straw_management_date}, {field: diaries.planting_date}]
+
+  - id: no_planting_date__has_straw_date
+    label: "There is a straw management date, but no planting date."
+    result: REVIEW
+    when:
+      operator: and
+      args:
+        - operator: is_present
+          args: [{field: diaries.straw_management_date}]
         - operator: not
           args:
-            - operator: date_between
-              args:
-                - field: item.capture_date
-                - field: season.start_date
-                - operator: add_days
-                  args:
-                    - field: diaries.planting_date
-                    - value: 120
+            - operator: is_present
+              args: [{field: diaries.planting_date}]
+
+default_result: PASS
+default_label: "Straw management is before planting, or there is no straw management date to evaluate."

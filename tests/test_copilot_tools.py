@@ -108,10 +108,10 @@ def test_validation_results_never_exceeds_max_limit(registry, run_id):
 
 def test_validation_results_filters_by_rule_and_result(registry, run_id):
     out = registry.call(
-        "get_validation_results", {"validation_run_id": run_id, "rule_id": "C6", "result": "FAIL", "limit": 50}
+        "get_validation_results", {"validation_run_id": run_id, "rule_id": "C4", "result": "FAIL", "limit": 50}
     )
     assert out.total_matching > 0
-    assert all(r.rule_id == "C6" and r.result == "FAIL" for r in out.rows)
+    assert all(r.rule_id == "C4" and r.result == "FAIL" for r in out.rows)
 
 
 def test_validation_results_empty_for_impossible_filter(registry, run_id):
@@ -191,7 +191,7 @@ def test_field_source_records_unknown_field_not_found(registry):
 
 
 def test_rule_details_known_rule(registry):
-    out = registry.call("get_rule_details", {"rule_id": "C6"})
+    out = registry.call("get_rule_details", {"rule_id": "C4"})
     assert out.found is True
     assert out.name
     assert out.missing_data_policy in {"PASS", "FAIL", "REVIEW", "NOT_APPLICABLE"}
@@ -243,12 +243,12 @@ def test_export_field_summary_creates_downloadable_file(registry, run_id):
 def test_export_detailed_respects_filters(registry, run_id):
     out = registry.call(
         "export_validation_csv",
-        {"mode": "DETAILED", "validation_run_id": run_id, "rule_id": "C6", "result": "FAIL"},
+        {"mode": "DETAILED", "validation_run_id": run_id, "rule_id": "C4", "result": "FAIL"},
     )
     assert out.row_count > 0
     with open(out.file_path) as f:
         lines = f.readlines()
-    assert all("C6" in line for line in lines[1:])
+    assert all("C4" in line for line in lines[1:])
     assert os.path.exists(out.file_path)
 
 

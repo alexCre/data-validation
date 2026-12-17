@@ -1,10 +1,12 @@
-"""C1-C9 tests against the real loaded dataset. Counts are locked in as a
+"""Rule tests (C1-C5, the full rule set) against the real loaded dataset. Counts are locked in as a
 regression baseline (captured from the original Aug-2026 Pangasinan export,
 pinned in tests/baseline_data.py so newer exports don't shift them) rather
 than invented synthetic expectations, per the "no fabricated data" decision -
 each count was independently derived by re-deriving the underlying SQL and
 cross-checked, not just copy-pasted from a first run.
 """
+
+from collections import Counter
 
 import pytest
 
@@ -47,71 +49,54 @@ def test_all_rows_covered_by_every_rule(results, con, rules):
     assert len(results) == lot_season_count * len(rules)
 
 
-def test_c1_first_photo_category_rule(results):
+def test_c1_crop_verification(results):
+    """Rule 1 (decision table). Cross-checked against an independent SQL
+    implementation of the same diagram on this baseline. The FAIL cases also
+    equal the retired C2 (294) and C3 (1) failures they replace."""
     counts = _counts(results, "C1")
-    assert counts[ResultStatus.PASS] == 9915
-    assert counts[ResultStatus.FAIL] == 3216
-    assert counts[ResultStatus.REVIEW] == 19102
-
-
-def test_c2_rice_vs_non_rice(results):
-    counts = _counts(results, "C2")
-    assert counts[ResultStatus.PASS] == 31539
-    assert counts[ResultStatus.FAIL] == 294
-    assert counts[ResultStatus.REVIEW] == 400
-
-
-def test_c3_non_rice_vs_rice_monitoring(results):
-    counts = _counts(results, "C3")
-    # Wet Crop 2025 data added one genuine organic failure here (an
-    # "others"-crop diary with a rice-related photo) - previously this
-    # dataset had zero. Verified directly against the data, not assumed.
-    assert counts[ResultStatus.PASS] == 30299
+    assert counts[ResultStatus.PASS] == 30005
+    assert counts[ResultStatus.FAIL] == 295
     assert counts[ResultStatus.REVIEW] == 1933
-    assert counts[ResultStatus.FAIL] == 1
+    cases = Counter(r.observations["case"] for r in results if r.rule_id == "C1")
+    assert cases == {
+        "default": 30005,
+        "diary_rice__photo_non_rice": 294,
+        "diary_non_rice__photo_rice": 1,
+        "no_diary__photo_rice": 1933,
+    }
 
 
-def test_c4_photos_outside_season(results):
-    counts = _counts(results, "C4")
-    assert counts[ResultStatus.PASS] == 29383
-    assert counts[ResultStatus.FAIL] == 528
-    assert counts[ResultStatus.REVIEW] == 2322
+def test_c2_monitoring_photo_date_window(results):
+    """Rule 2 (decision table). Cross-checked against an independent SQL
+    implementation on this baseline (replaces the retired C4)."""
+    counts = _counts(results, "C2")
+    assert counts[ResultStatus.PASS] == 29496
+    assert counts[ResultStatus.FAIL] == 824
+    assert counts[ResultStatus.REVIEW] == 1913
 
 
-def test_c5_installation_before_planting(results):
-    counts = _counts(results, "C5")
-    assert counts[ResultStatus.PASS] == 32208
-    assert counts[ResultStatus.FAIL] == 25
-    assert counts[ResultStatus.REVIEW] == 0  # season bounds are always present
-
-
-def test_c6_planting_vs_straw_management_has_organic_failures(results):
-    counts = _counts(results, "C6")
-    assert counts[ResultStatus.FAIL] > 0
-    assert counts[ResultStatus.PASS] > 0
-    assert counts[ResultStatus.REVIEW] > 0  # most lots have no diary at all
-
-
-def test_c7_planting_outside_season(results):
-    counts = _counts(results, "C7")
-    assert counts[ResultStatus.PASS] == 20646
-    assert counts[ResultStatus.FAIL] == 2239
+def test_c3_planting_date_window(results):
+    """Rule 3 (decision table). Cross-checked against an independent SQL
+    implementation on this baseline (replaces the retired C7)."""
+    counts = _counts(results, "C3")
+    assert counts[ResultStatus.PASS] == 22388
+    assert counts[ResultStatus.FAIL] == 497
     assert counts[ResultStatus.REVIEW] == 9348
 
 
-def test_c8_fertilizer_before_planting(results):
-    # A fertilizer application record with no applied_date (a known gap in
-    # this export - ~20% of records) is ignored via exists_ignoring_unknown
-    # as long as another application for the same lot/season has a usable
-    # date; REVIEW only remains for lot/seasons with no usable date at all.
-    counts = _counts(results, "C8")
-    assert counts[ResultStatus.PASS] == 31021
-    assert counts[ResultStatus.FAIL] == 654
-    assert counts[ResultStatus.REVIEW] == 558
+def test_c4_straw_management_date(results):
+    """Rule 4 (decision table). Cross-checked against an independent SQL
+    implementation on this baseline (replaces the retired C6)."""
+    counts = _counts(results, "C4")
+    assert counts[ResultStatus.PASS] == 31757
+    assert counts[ResultStatus.FAIL] == 475
+    assert counts[ResultStatus.REVIEW] == 1
 
 
-def test_c9_fertilizer_sequence(results):
-    counts = _counts(results, "C9")
-    assert counts[ResultStatus.PASS] == 21727
-    assert counts[ResultStatus.FAIL] == 361
-    assert counts[ResultStatus.REVIEW] == 10145
+def test_c5_fertilizer_application_date(results):
+    """Rule 5 (decision table). Cross-checked against an independent SQL
+    implementation on this baseline (replaces the retired C8 and C9)."""
+    counts = _counts(results, "C5")
+    assert counts[ResultStatus.PASS] == 31184
+    assert counts[ResultStatus.FAIL] == 1048
+    assert counts[ResultStatus.REVIEW] == 1

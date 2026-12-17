@@ -1,26 +1,60 @@
 rule_id: C3
-name: Non-rice vs Rice monitoring
+name: Planting Date Window
 version: 1
 description: >
-  If the diary-reported crop is not rice, every photo for the same
-  lot/season must be categorized Non-rice - no other category is allowed.
+  In the Field Diary, the planting date must be within one month before the
+  Start Date of the season until 3 months before the End Date of the season,
+  i.e. within [season Start Date - 1 month, season End Date - 3 months].
+  Fails when it is outside that window. Needs review when there is no
+  planting date.
 scope: field_season
 status: ACTIVE
-required_inputs: [diaries.crop, photos]
-missing_data: REVIEW
-expression:
-  operator: not
-  args:
-    - operator: and
+required_inputs: [diaries.planting_date, season.start_date, season.end_date]
+# Ordered decision table - first matching case wins, unmatched -> default.
+# `action` = follow-up procedure for the field team; saved here, not yet applied.
+cases:
+  - id: planting_outside_window
+    label: "Planting date is outside season Start Date - 1 month to season End Date - 3 months."
+    result: FAIL
+    action: |-
+      1. Check field diary (physical) for any data entry error.
+         - If correct, move to next step for farmer confirmation.
+         - If incorrect, update the planting date in LynxAWD.
+      2. Confirm field diary with farmer.
+         - If correct, contact HQ for possible moving of "Season Dates".
+         - If incorrect, collect new field diary.
+    note: >-
+      Field Diary entry (Planting date parameter): if the planting date does
+      not meet the condition, indicate a warning sign during entry but do not
+      reject input. Action: Confirm with farmer and collect new Field Diary.
+    when:
+      operator: not
       args:
-        - operator: not_equals
+        - operator: date_between
           args:
-            - field: diaries.crop
-            - value: rice
-        - operator: exists
-          args:
-            - field: photos
-            - operator: not_equals
-              args:
-                - field: item.category
-                - value: "Non-rice"
+            - field: diaries.planting_date
+            - operator: add_months
+              args: [{field: season.start_date}, {value: -1}]
+            - operator: add_months
+              args: [{field: season.end_date}, {value: -3}]
+
+  - id: no_planting_date
+    label: "No planting date in the Field Diary."
+    result: REVIEW
+    when:
+      operator: not
+      args:
+        - operator: is_present
+          args: [{field: diaries.planting_date}]
+
+  - id: no_season_dates
+    label: "Season Start/End Dates are not configured for this season."
+    result: REVIEW
+    when:
+      operator: not
+      args:
+        - operator: is_present
+          args: [{field: season.start_date}]
+
+default_result: PASS
+default_label: "Planting date is within the season's planting window."
