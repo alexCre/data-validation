@@ -144,3 +144,28 @@ def test_cagayan_new_naming_covers_both_2026_seasons(region_dir):
 def test_regions_do_not_pick_each_others_new_files(region_dir):
     _touch(region_dir, "cagayan_fields_dry_crop_2026_20261212..csv")
     assert _picked("fields", 5, "pangasinan") is None
+
+
+# --- "Data last updated" on Data & Setup
+
+def test_export_date_from_filename_or_file_date(region_dir):
+    from datetime import date
+
+    _touch(region_dir, "pangasinan_fields_wet_crop_2025_20261212..csv", "fields-wet-crop-2025-202610251922.csv")
+    assert csv_adapter.export_date(region_dir / "pangasinan_fields_wet_crop_2025_20261212..csv") == (date(2026, 12, 12), True)
+    assert csv_adapter.export_date(region_dir / "fields-wet-crop-2025-202610251922.csv") == (date(2026, 10, 25), True)
+    _touch(region_dir, "no_stamp.csv", mtime=1_767_225_600)  # 2026-01-01 UTC
+    d, from_name = csv_adapter.export_date(region_dir / "no_stamp.csv")
+    assert not from_name and d.year == 2026
+
+
+def test_data_freshness_is_the_newest_selected_export_per_season(region_dir):
+    from datetime import date
+
+    _touch(
+        region_dir,
+        "pangasinan_fields_wet_crop_2025_20261212..csv",
+        "pangasinan_field_diaries_wet_crop_2025_20261215..csv",
+        "field-photos-wet-crop-2025-202610251922.csv",
+    )
+    assert csv_adapter.data_freshness("pangasinan")[4] == (date(2026, 12, 15), True)

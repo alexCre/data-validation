@@ -14,6 +14,7 @@ absent from this loader.
 """
 
 import re
+from datetime import date, datetime
 from pathlib import Path
 
 import duckdb
@@ -104,6 +105,34 @@ def _export_sort_key(path: Path) -> tuple[str, float, str]:
     match = _EXPORT_TIMESTAMP_RE.search(path.name)
     stamp = match.group(1).ljust(12, "0") if match else ""  # compare 8- and 12-digit stamps
     return (stamp, path.stat().st_mtime, path.name)
+
+
+def export_date(path: Path) -> tuple[date, bool]:
+    """When a source file was exported: the timestamp in its filename
+    (yyyymmdd[HHMM]), or the file's modified date if the name has none.
+    Returns (date, from_filename)."""
+    match = _EXPORT_TIMESTAMP_RE.search(path.name)
+    if match:
+        try:
+            return datetime.strptime(match.group(1)[:8], "%Y%m%d").date(), True
+        except ValueError:
+            pass
+    return datetime.fromtimestamp(path.stat().st_mtime).date(), False
+
+
+def data_freshness(region: str = DEFAULT_REGION) -> dict[int, tuple[date, bool]]:
+    """season_id -> (latest export date among that season's selected fields,
+    diaries and photos files, whether every date came from a filename)."""
+    out: dict[int, tuple[date, bool]] = {}
+    for table in ("fields", "diaries", "photos"):
+        for season_id, path in _sources_for(region, table).items():
+            d, from_name = export_date(path)
+            prev = out.get(season_id)
+            if prev is None or d > prev[0]:
+                out[season_id] = (d, from_name if prev is None else (from_name and prev[1]))
+            else:
+                out[season_id] = (prev[0], prev[1] and from_name)
+    return out
 
 
 def _latest_match(directory: Path, prefixes: list[str] | str) -> Path | None:

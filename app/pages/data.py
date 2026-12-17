@@ -27,7 +27,7 @@ from app.components.state import (
 
 page_header(
     "Data & Setup",
-    "Choose the seasons to validate and run the deterministic validation rules. No LLM is used on this page.",
+    "Choose the seasons to validate and run the deterministic validation rules.",
     eyebrow="Step 1 · Validate",
     chips=[chip(current_region().title(), "brand", dot=True), chip("PII-stripped", "good", dot=True)],
 )
@@ -54,8 +54,24 @@ LABEL_TO_SEASON_ID = {label: season_id for season_id, label in SEASON_LABELS.ite
 ACTIVE_SEASON_IDS = {str(season_id) for season_id in FIELDS_SOURCES}
 con = get_data_connection()
 
+FRESHNESS = csv_adapter.data_freshness(REGION)  # season_id -> (export date, from filename)
+
+
+def _day(d) -> str:
+    return f"{d.day} {d:%b %Y}"
+
+
 with card("run"):
     section("Run validation", "Is this monitoring dataset ready for verification?")
+    if FRESHNESS:
+        newest, _ = max(FRESHNESS.values(), key=lambda v: v[0])
+        all_named = all(v[1] for v in FRESHNESS.values())
+        basis = "newest export" if all_named else "newest export (file date)"
+        st.markdown(
+            '<div class="fresh"><span class="material-symbols-rounded">update</span>'
+            f"Data last updated <b>{_day(newest)}</b><span class=\"fresh-n\">· {basis} in data/{REGION}/csv</span></div>",
+            unsafe_allow_html=True,
+        )
 
     row_cols = st.columns([1] * len(SEASON_LABELS) + [1.3, 1.6])
     season_cols, run_col, status_col = row_cols[:-2], row_cols[-2], row_cols[-1]
@@ -72,6 +88,9 @@ with card("run"):
             )
             if checked:
                 selected_labels.append(label)
+            fresh = FRESHNESS.get(int(season_id))
+            if fresh:
+                st.caption(f"Updated {_day(fresh[0])}")
 
     with run_col:
         run_clicked = st.button("Run Data Validation", type="primary", disabled=not selected_labels)
@@ -97,39 +116,6 @@ with card("run"):
             detail_df = results_df(run_id)
         st.session_state["validation_run_id"] = run_id
         st.success(f"Validation run complete: {run_id} ({len(detail_df):,} results, {len(readiness_df):,} field-seasons)")
-
-section("Loaded sources", "Rows kept after dropping deleted records; columns follow a PII allowlist.")
-sources = [
-    ("lots", FIELDS_SOURCES, FIELDS_ALLOWED_COLUMNS),
-    ("diaries", DIARIES_SOURCES, DIARIES_ALLOWED_COLUMNS),
-    ("photos", PHOTOS_SOURCES, PHOTOS_ALLOWED_COLUMNS),
-    ("fertilizer_applications", FERTILIZER_SOURCES, FERTILIZER_ALLOWED_COLUMNS),
-]
-source_cols = st.columns(4)
-for col, (table, source_map, allowed_columns) in zip(source_cols, sources):
-    with col:
-        with card(f"src_{table}"):
-            st.markdown(f"**`{table}`**")
-            for season_id, path in source_map.items():
-                label = SEASON_LABELS.get(str(season_id), str(season_id))
-                st.markdown(
-                    f'<div class="src"><span class="src-l">{label}</span>'
-                    f'<span class="src-f" title="{path.name}">{path.name}</span></div>',
-                    unsafe_allow_html=True,
-                )
-            row_count = con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-            st.metric("Rows (is_deleted=false)", f"{row_count:,}")
-            with st.expander("Allowed columns"):
-                st.caption(", ".join(allowed_columns))
-
-section("Data not present in this dataset")
-st.info(
-    "`farmers`, `contracts`, `riceid`, and `lipa` sources are not part of this export, "
-    "and no active rule depends on them - they're documented in the catalog "
-    "schema only so a future rule referencing them is recognized as legitimate rather "
-    "than hallucinated. Season date boundaries (used by C3) come from the editable "
-    "config in `catalog/season_bounds.yaml`, not from a seasons.csv."
-)
 
 cov_col, health_col = st.columns([1, 1])
 
@@ -164,3 +150,36 @@ with health_col, card("health"):
     hh3.metric("Diaries with data", f"{health['diaries_with_data']:,}")
     hh4.metric("Lots without a diary", f"{health['lots_without_diary']:,}")
     st.metric("Photos with data", f"{health['photos_with_data']:,}")
+
+section("Loaded sources", "Rows kept after dropping deleted records; columns follow a PII allowlist.")
+sources = [
+    ("lots", FIELDS_SOURCES, FIELDS_ALLOWED_COLUMNS),
+    ("diaries", DIARIES_SOURCES, DIARIES_ALLOWED_COLUMNS),
+    ("photos", PHOTOS_SOURCES, PHOTOS_ALLOWED_COLUMNS),
+    ("fertilizer_applications", FERTILIZER_SOURCES, FERTILIZER_ALLOWED_COLUMNS),
+]
+source_cols = st.columns(4)
+for col, (table, source_map, allowed_columns) in zip(source_cols, sources):
+    with col:
+        with card(f"src_{table}"):
+            st.markdown(f"**`{table}`**")
+            for season_id, path in source_map.items():
+                label = SEASON_LABELS.get(str(season_id), str(season_id))
+                st.markdown(
+                    f'<div class="src"><span class="src-l">{label}</span>'
+                    f'<span class="src-f" title="{path.name}">{path.name}</span></div>',
+                    unsafe_allow_html=True,
+                )
+            row_count = con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            st.metric("Rows (is_deleted=false)", f"{row_count:,}")
+            with st.expander("Allowed columns"):
+                st.caption(", ".join(allowed_columns))
+
+section("Data not present in this dataset")
+st.info(
+    "`farmers`, `contracts`, `riceid`, and `lipa` sources are not part of this export, "
+    "and no active rule depends on them - they're documented in the catalog "
+    "schema only so a future rule referencing them is recognized as legitimate rather "
+    "than hallucinated. Season date boundaries (used by C3) come from the editable "
+    "config in `catalog/season_bounds.yaml`, not from a seasons.csv."
+)

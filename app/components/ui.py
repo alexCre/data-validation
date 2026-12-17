@@ -264,6 +264,12 @@ h2, h3 { margin-top: .4rem; }
 .ap .rule-chip { height: 1.3rem; min-width: 1.5rem; font-size: .72rem; margin-left: .25rem; vertical-align: 1px; }
 .ap .sug { font-size: .72rem; color: var(--muted); font-style: italic; margin-left: .35rem; }
 
+
+/* ---- Data & Setup: data freshness ---- */
+.fresh { display: flex; align-items: center; gap: .4rem; color: var(--ink-2); font-size: .9rem; margin: -.1rem 0 .5rem 0; flex-wrap: wrap; }
+.fresh .material-symbols-rounded { font-size: 18px; color: var(--brand); }
+.fresh-n { color: var(--muted); font-size: .8rem; }
+
 /* ---- Login ---- */
 .login-wrap { text-align: center; margin-bottom: .6rem; }
 .login-logo {
